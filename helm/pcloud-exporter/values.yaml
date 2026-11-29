@@ -17,8 +17,9 @@ pcloud:
   # https://eapi.pcloud.com for accounts in the EU one: the `hostname` that
   # pCloud's OAuth redirect returned.
   apiUrl: https://api.pcloud.com
-  # pCloud is called at most once per interval; scrapes in between get the
-  # last result. A Go duration.
+  # A result serves every scrape for nine tenths of this, so pCloud is
+  # called about once per interval. A positive Go duration with a unit;
+  # match it to the scrape interval.
   refreshInterval: 60s
   # The OAuth access token. Set either accessToken, which the chart keeps in
   # a Secret of its own, or existingSecret, a Secret you manage that holds

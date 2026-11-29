@@ -13,7 +13,7 @@ Serves a pCloud account's storage quota and used space as Prometheus metrics. It
 
 The usual Go `go_*` and `process_*` metrics come too. No metric has labels: one exporter serves one account, and Prometheus's `job` and `instance` labels name it. Free space is `pcloud_quota_bytes - pcloud_used_bytes`.
 
-pCloud is called when the exporter is scraped, at most once per `PCLOUD_REFRESH_INTERVAL`. Scrapes in between get the last result, failures included. Each call times out after 5 s.
+pCloud is called when the exporter is scraped. Its answer, a failure included, then serves every scrape for nine tenths of `PCLOUD_REFRESH_INTERVAL`, counted from the call's start. So a scrape every interval calls pCloud every time, and several Prometheus servers scraping within one interval share a call. Each call times out after 5 s.
 
 A call fails when pCloud is unreachable, answers with an error (an invalid token, say), or answers without the fields. Then `/metrics` shows `pcloud_up 0` and leaves the usage metrics out rather than repeating old values. The log gets one line saying why, with pCloud's `result` code when there is one. The process keeps running.
 
@@ -21,10 +21,10 @@ A call fails when pCloud is unreachable, answers with an error (an invalid token
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PCLOUD_ACCESS_TOKEN` | required | The account's OAuth access token |
+| `PCLOUD_ACCESS_TOKEN` | required | The account's OAuth access token; surrounding whitespace is ignored |
 | `PCLOUD_API_URL` | `https://api.pcloud.com` | API host of the account's data center: `https://api.pcloud.com` (US) or `https://eapi.pcloud.com` (EU) |
 | `PCLOUD_EXPORTER_LISTEN_ADDRESS` | `:10064` | Address `/metrics` and `/healthz` listen on |
-| `PCLOUD_REFRESH_INTERVAL` | `60s` | Least time between calls to pCloud, as a Go duration |
+| `PCLOUD_REFRESH_INTERVAL` | `60s` | An answer serves scrapes for nine tenths of this, as a positive Go duration; match it to the scrape interval |
 
 `/healthz` answers `ok` without calling pCloud. Invalid configuration stops the exporter at startup with exit status 2.
 

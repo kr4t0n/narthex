@@ -29,7 +29,7 @@ To be scraped through the Prometheus Operator, set `serviceMonitor.enabled=true`
 | Key | Default | Purpose |
 |---|---|---|
 | `pcloud.apiUrl` | `https://api.pcloud.com` | API host of the account's data center, `https://api.pcloud.com` or `https://eapi.pcloud.com` |
-| `pcloud.refreshInterval` | `60s` | Least time between calls to pCloud |
+| `pcloud.refreshInterval` | `60s` | An answer serves scrapes for nine tenths of this, as a positive Go duration; match it to the scrape interval |
 | `pcloud.accessToken` | `""` | The token, kept in a Secret the chart creates |
 | `pcloud.existingSecret` | `""` | A Secret of your own holding the token; set this or `accessToken` |
 | `pcloud.existingSecretKey` | `PCLOUD_ACCESS_TOKEN` | The key holding the token in `existingSecret` |
@@ -46,4 +46,4 @@ To be scraped through the Prometheus Operator, set `serviceMonitor.enabled=true`
 | `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | empty | Pod placement and annotations |
 | `nameOverride` / `fullnameOverride` | `""` | Resource names |
 
-The chart refuses to render with neither `accessToken` nor `existingSecret` set, with both set, or with an `apiUrl` that isn't `https://<host>`.
+The chart refuses to render with neither `accessToken` nor `existingSecret` set, or with both set. It also refuses an `apiUrl` that isn't `https://<host>`, and a `refreshInterval` that isn't a positive Go duration with a unit, such as `60s`. The exporter would refuse both at startup.
