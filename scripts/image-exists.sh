@@ -33,7 +33,8 @@ tag="${BASH_REMATCH[4]}"
 registry="${DOCKER_HUB_REGISTRY:-https://registry-1.docker.io}"
 auth="${DOCKER_HUB_AUTH:-https://auth.docker.io/token}"
 
-# --retry covers timeouts, 429 and 5xx answers.
+# --retry retries a timeout and the answers 408, 429, 500, 502, 503 and 504;
+# any other answer is final.
 ask() {
   curl --silent --show-error --max-time 20 --retry 3 --retry-connrefused "$@"
 }

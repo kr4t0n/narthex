@@ -89,7 +89,7 @@ A chart pulls `docker.io/kr4t0n/<name>:<appVersion>` by default. Each chart's RE
 
 Each exporter is released on its own, by a tag `<name>/v<version>`, such as `pcloud-exporter/v0.1.0`, on a commit that is on `main`:
 
-1. `.github/workflows/image.yml` checks the tag, then builds the image and runs the smoke check on it, as on a pull request. It pushes the image as `kr4t0n/<name>:<version>`, `:<major>.<minor>` and `:latest`. A pre-release such as `0.2.0-rc.1` gets only `:<version>`. A version already on Docker Hub is refused, so a published image tag never changes.
+1. `.github/workflows/image.yml` checks the tag, then builds the image and runs the smoke check on it, as on a pull request. It pushes the image as `kr4t0n/<name>:<major>.<minor>`, `:latest` and, last, `:<version>`. A pre-release such as `0.2.0-rc.1` gets only `:<version>`. Right before pushing, it refuses a version already on Docker Hub, so a published image tag never changes.
 2. Then it runs `.github/workflows/helm-publish.yml`. That publishes each chart under `helm/` whose `version` isn't in the Helm repository yet, once its image can be pulled from Docker Hub. helm-publish also runs on each push to `main` that changes a chart, so a change to a chart alone ships when its `version` is bumped. A published chart version is never repackaged.
 
 Pushes to `main` publish no image. Pull requests and pushes to `main` run `image.yml` with its login and push steps skipped. Pull requests never run `helm-publish.yml`.
@@ -122,4 +122,10 @@ Pushes to `main` publish no image. Pull requests and pushes to `main` run `image
 
 3. When `image.yml`'s run for the tag finishes, the image is on Docker Hub and the chart is in the Helm repository.
 
-Tagging before the chart's bump also works: the image goes out with the tag, and the chart follows when the bump merges. If a run fails after the push, re-run its failed jobs, or run helm-publish from the Actions tab. Running the tag's whole workflow again stops at the image, which is already on Docker Hub.
+Tagging before the chart's bump also works: the image goes out with the tag, and the chart follows when the bump merges.
+
+If a release run fails, open it in the Actions tab and choose "Re-run failed jobs":
+
+- **The image job failed before `:<version>` was pushed** (in the build, the smoke check, the login, or the push of another tag). The re-run builds and smoke-checks again, checks Docker Hub, pushes every tag, then publishes the chart.
+- **`:<version>` reached Docker Hub but the job still failed**, for example on an error after the upload. The re-run refuses, since the version is published. Run helm-publish from the Actions tab to publish the chart.
+- **Only `charts` failed.** The re-run publishes the chart. Running helm-publish from the Actions tab does the same.

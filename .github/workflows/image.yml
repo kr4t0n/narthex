@@ -8,12 +8,12 @@ name: Image
 # steps that read a secret.
 #
 # A tag <exporter>/v<version>, such as pcloud-exporter/v0.1.0, releases that
-# one exporter. The tag must be on a commit that is already on main, and the
-# version must not be on Docker Hub yet, so a published image tag is never
-# overwritten. The image is checked like any other, then pushed as
-# docker.io/kr4t0n/<exporter> with the tags <version>, <major>.<minor> and
-# latest (a pre-release such as 0.2.0-rc.1 gets only <version>). Last,
-# helm-publish.yml adds any chart whose image now exists.
+# one exporter. The tag must be on a commit that is already on main. The image
+# is checked like any other, then pushed as docker.io/kr4t0n/<exporter> with
+# the tags <major>.<minor>, latest and, last, <version> (a pre-release such as
+# 0.2.0-rc.1 gets only <version>). Each attempt to push first checks that the
+# version isn't on Docker Hub yet, so a published image tag is never
+# overwritten. Last, helm-publish.yml adds any chart whose image now exists.
 #
 # Releasing needs the repository secrets DOCKERHUB_USERNAME and
 # DOCKERHUB_TOKEN. README.md's "Releases" section has the steps.
@@ -75,21 +75,6 @@ jobs:
             echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which isn't on main. Tag a commit on main."
             exit 1
           fi
-      - name: The version isn't on Docker Hub yet
-        if: github.ref_type == 'tag'
-        env:
-          IMAGE: docker.io/kr4t0n/${{ steps.list.outputs.exporter }}:${{ steps.list.outputs.version }}
-        run: |
-          set -euo pipefail
-          rc=0
-          scripts/image-exists.sh "$IMAGE" || rc=$?
-          if [ "$rc" -eq 0 ]; then
-            echo "::error::$IMAGE is already published, and a published tag is never overwritten. Release a new version."
-            exit 1
-          fi
-          if [ "$rc" -ne 1 ]; then
-            exit 1
-          fi
 
   image:
     needs: exporters
@@ -142,6 +127,25 @@ jobs:
       - name: Run the image against a fake API
         run: scripts/smoke/${{ matrix.exporter }}.sh --image ${{ matrix.exporter }}:ci
 
+      # Here rather than in the exporters job: re-running failed jobs runs
+      # this job again but keeps that one's earlier result, so every attempt
+      # to push checks.
+      - name: The version isn't on Docker Hub yet
+        if: env.RELEASE == 'true'
+        env:
+          IMAGE: docker.io/kr4t0n/${{ matrix.exporter }}:${{ needs.exporters.outputs.version }}
+        run: |
+          set -euo pipefail
+          rc=0
+          scripts/image-exists.sh "$IMAGE" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::$IMAGE is already published, and a published tag is never overwritten. Release a new version."
+            exit 1
+          fi
+          if [ "$rc" -ne 1 ]; then
+            exit 1
+          fi
+
       - name: Log in to Docker Hub
         if: env.RELEASE == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -159,11 +163,16 @@ jobs:
           set -euo pipefail
           # metadata-action only warns about a version it can't parse, and
           # then derives no tags.
-          if ! grep -Fqx "docker.io/kr4t0n/$EXPORTER:$VERSION" <<<"$TAGS"; then
+          want="docker.io/kr4t0n/$EXPORTER:$VERSION"
+          if ! grep -Fqx "$want" <<<"$TAGS"; then
             echo "::error::the derived tags leave out $VERSION: $TAGS"
             exit 1
           fi
-          for tag in $TAGS; do
+          # The version tag goes last. A push that fails before it leaves the
+          # version unpublished, so re-running this job, which checks Docker
+          # Hub again, finishes the release instead of refusing it.
+          others="$(grep -Fvx "$want" <<<"$TAGS" || true)"
+          for tag in $others "$want"; do
             docker tag "$EXPORTER:ci" "$tag"
             docker push "$tag"
           done
