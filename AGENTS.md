@@ -31,7 +31,7 @@ README.md's "Releases" section has the steps; these are the reasons.
 - Each exporter is released on its own, by a tag `<name>/v<version>` on a commit that is on `main`. `.github/workflows/image.yml` reads it with `scripts/release-tag.sh`, then builds that exporter's image and smoke-checks it as a pull request does. It pushes `kr4t0n/<name>` as `:<version>`, `:<major>.<minor>` and `:latest`, with `docker push` of the image the smoke check ran. A pre-release only gets `:<version>`. Pushes to `main` publish no image, so every tag on Docker Hub is a release, and one exporter's tag touches no other exporter's repository.
 - A version already on Docker Hub is refused, so a published image tag, which a published chart pins, never changes.
 - `.github/workflows/helm-publish.yml` runs `scripts/publish-charts.sh` on `main`'s tip, after each push to `main` that changes a chart and at the end of each release. It adds a chart version when two things hold: gh-pages doesn't have it yet, and `docker.io/kr4t0n/<chart>:<appVersion>` can be pulled from Docker Hub without logging in, as the cluster pulls it. So the Helm repository never offers a chart whose image is missing, and the order of tag and bump doesn't matter. Bumping a chart's `version` is what publishes a change to it. `check-charts.sh` checks that each chart pulls exactly that image.
-- Only the login and push steps read the Docker Hub secrets, through `secrets.*`. Pull requests and pushes to `main` skip them and never run helm-publish. Only helm-publish's job gets `contents: write`, to push gh-pages.
+- Only the Docker Hub login step reads the two secrets, through `secrets.*`. Pull requests and pushes to `main` skip it and the push, and pull requests never run helm-publish. Only helm-publish's job gets `contents: write`, which image.yml's `charts` job grants to its call, to push gh-pages.
 - Images are built for linux/amd64 only, because every node of the cluster is amd64. The build stage cross-compiles, so linux/arm64 would cost no emulation. Adding it means pushing from buildx instead of `docker push`, and the smoke check then runs only the amd64 image.
 
 ## Conventions
@@ -77,5 +77,5 @@ README.md's "Releases" section has the steps; these are the reasons.
 ## Known gaps
 
 - No exporter is checked against its live API in CI. pcloud-exporter's first real call happens on its first deployment.
-- The release path runs only on a release tag or a push to `main`: image.yml's login and push steps, and all of helm-publish. A pull request runs image.yml with those steps skipped.
+- No pull request runs the release path. image.yml's login and push steps run only for a release tag, and helm-publish only for a release, a push to `main` that changes a chart, or by hand. A pull request runs image.yml with those steps skipped.
 - `main` has no branch protection yet.

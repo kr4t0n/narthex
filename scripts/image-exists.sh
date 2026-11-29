@@ -10,9 +10,9 @@
 #      repository, or a private one, which an anonymous pull can't tell apart);
 #   2  the registry couldn't be asked, or answered anything else.
 #
-# It asks the registry itself (a HEAD of the manifest), which a push has
-# written to by the time it returns, rather than Docker Hub's website API.
-# HEAD requests don't count against Docker Hub's pull rate limit.
+# It asks the registry that a push writes to (a HEAD of the manifest), not
+# Docker Hub's website API. HEAD requests don't count against Docker Hub's
+# pull rate limit.
 # DOCKER_HUB_REGISTRY and DOCKER_HUB_AUTH replace the registry's and the token
 # service's URLs, for a fake registry in tests.
 set -euo pipefail
