@@ -1,0 +1,12 @@
+{
+  "result": 0,
+  "userid": 1234,
+  "email": "user@example.com",
+  "emailverified": true,
+  "registered": "Mon, 18 Nov 2013 15:32:05 +0000",
+  "premium": true,
+  "premiumexpires": "Thu, 18 Nov 2027 15:32:05 +0000",
+  "language": "en",
+  "quota": 2199023255552,
+  "usedquota": 1234567890123
+}
