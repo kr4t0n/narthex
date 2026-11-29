@@ -1,0 +1,3 @@
+# The chart keeps the token in a Secret of its own.
+pcloud:
+  accessToken: not-a-real-token
