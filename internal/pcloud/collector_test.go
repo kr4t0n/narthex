@@ -2,6 +2,7 @@ package pcloud
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log/slog"
 	"net"
@@ -121,15 +122,72 @@ func TestCollectorCallsAtMostOncePerInterval(t *testing.T) {
 
 	testutil.CollectAndCount(c)
 	testutil.CollectAndCount(c)
-	*now = now.Add(59 * time.Second)
+	*now = now.Add(53 * time.Second)
 	testutil.CollectAndCount(c)
 	if n := s.calls(); n != 1 {
-		t.Fatalf("three scrapes inside one interval made %d calls, want 1", n)
+		t.Fatalf("three scrapes within 53s of a call, on a 60s interval, made %d calls, want 1", n)
 	}
 	*now = now.Add(time.Second)
 	testutil.CollectAndCount(c)
 	if n := s.calls(); n != 2 {
-		t.Errorf("a scrape one interval after the call made %d calls in total, want 2", n)
+		t.Errorf("a scrape 54s after the call, nine tenths of the interval, made %d calls in total, want 2", n)
+	}
+}
+
+// slowFetcher stands in for a pCloud call that takes took, moving the
+// collector's clock forward by that much.
+type slowFetcher struct {
+	now   *time.Time
+	took  time.Duration
+	calls int
+}
+
+func (f *slowFetcher) UserInfo(context.Context) (UserInfo, error) {
+	f.calls++
+	*f.now = f.now.Add(f.took)
+	return UserInfo{QuotaBytes: 2, UsedBytes: 1}, nil
+}
+
+// scrapeAt scrapes c once at each offset from a fixed start and returns how
+// many calls reached pCloud, each call taking took.
+func scrapeAt(t *testing.T, interval, took time.Duration, offsets ...time.Duration) int {
+	t.Helper()
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	f := &slowFetcher{now: &now, took: took}
+	c := NewCollector(f, interval, time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	c.now = func() time.Time { return now }
+	for _, o := range offsets {
+		now = start.Add(o)
+		testutil.CollectAndCount(c)
+	}
+	return f.calls
+}
+
+func TestScrapesOneIntervalApartEachCallPCloud(t *testing.T) {
+	const interval = time.Minute
+	tests := []struct {
+		name    string
+		offsets []time.Duration
+		want    int
+	}{
+		{name: "exactly one interval apart", want: 5,
+			offsets: []time.Duration{0, 60 * time.Second, 120 * time.Second, 180 * time.Second, 240 * time.Second}},
+		{name: "a second early each time", want: 5,
+			offsets: []time.Duration{0, 59 * time.Second, 118 * time.Second, 177 * time.Second, 236 * time.Second}},
+		{name: "half an interval apart", want: 3,
+			offsets: []time.Duration{0, 30 * time.Second, 60 * time.Second, 90 * time.Second, 120 * time.Second}},
+		{name: "two servers 5s out of step", want: 3,
+			offsets: []time.Duration{0, 5 * time.Second, 60 * time.Second, 65 * time.Second, 120 * time.Second, 125 * time.Second}},
+		{name: "two servers 57s out of step", want: 3,
+			offsets: []time.Duration{0, 57 * time.Second, 60 * time.Second, 117 * time.Second, 120 * time.Second}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := scrapeAt(t, interval, 3*time.Second, tt.offsets...); got != tt.want {
+				t.Errorf("scrapes at %v, each call taking 3s, made %d calls, want %d", tt.offsets, got, tt.want)
+			}
+		})
 	}
 }
 

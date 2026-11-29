@@ -26,9 +26,10 @@ type UserInfoFetcher interface {
 	UserInfo(ctx context.Context) (UserInfo, error)
 }
 
-// Collector calls pCloud when it is scraped, at most once per interval.
-// Scrapes inside the interval get the last result, failures included, so
-// neither several Prometheus servers nor a bad token multiply calls to pCloud.
+// Collector calls pCloud when it is scraped, at most about once per
+// interval. Scrapes closer together get the last result, failures included,
+// so neither several Prometheus servers nor a bad token multiply calls to
+// pCloud.
 type Collector struct {
 	fetcher  UserInfoFetcher
 	interval time.Duration
@@ -40,14 +41,14 @@ type Collector struct {
 	// rather than each making their own.
 	mu        sync.Mutex
 	fetched   bool
-	fetchedAt time.Time
+	fetchedAt time.Time // when the last call started
 	info      UserInfo
 	err       error
 	duration  time.Duration
 }
 
-// NewCollector returns a collector that calls f at most once per interval,
-// each call bounded by timeout.
+// NewCollector returns a collector that calls f at most about once per
+// interval, each call bounded by timeout.
 func NewCollector(f UserInfoFetcher, interval, timeout time.Duration, logger *slog.Logger) *Collector {
 	return &Collector{fetcher: f, interval: interval, timeout: timeout, logger: logger, now: time.Now}
 }
@@ -66,7 +67,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if !c.fetched || c.now().Sub(c.fetchedAt) >= c.interval {
+	if !c.fresh() {
 		c.fetch()
 	}
 
@@ -80,6 +81,14 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(usedDesc, prometheus.GaugeValue, float64(c.info.UsedBytes))
 }
 
+// fresh reports whether the last result can answer this scrape. A result
+// stays fresh for nine tenths of the interval from the call's start, so
+// scrapes one interval apart each make a call even when their timing wobbles,
+// while scrapes closer together share one.
+func (c *Collector) fresh() bool {
+	return c.fetched && c.now().Sub(c.fetchedAt) < c.interval-c.interval/10
+}
+
 func (c *Collector) fetch() {
 	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	defer cancel()
@@ -88,7 +97,7 @@ func (c *Collector) fetch() {
 	c.info, c.err = c.fetcher.UserInfo(ctx)
 	c.duration = c.now().Sub(start)
 	c.fetched = true
-	c.fetchedAt = c.now()
+	c.fetchedAt = start
 
 	if c.err != nil {
 		attrs := []any{"error", c.err.Error()}
