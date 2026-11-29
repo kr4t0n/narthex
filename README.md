@@ -41,6 +41,7 @@ go tool staticcheck ./...
 go test -race ./...
 go tool govulncheck ./...
 scripts/check-charts.sh
+scripts/check-go-version.sh
 gitleaks git --redact --no-banner
 docker build --build-arg EXPORTER=pcloud-exporter -t pcloud-exporter:ci .
 scripts/smoke/pcloud-exporter.sh --image pcloud-exporter:ci
@@ -62,6 +63,7 @@ internal/exporter/        shared by every exporter: the registry and the /metric
 helm/<name>/              its Helm chart, with ci/ values that CI renders it with
 scripts/smoke/<name>.sh   runs it against a fake API and checks /metrics
 scripts/check-charts.sh   lints and renders every chart
+scripts/check-go-version.sh  checks the Dockerfile's Go version against go.mod's
 Dockerfile                builds any exporter: --build-arg EXPORTER=<name>
 ```
 

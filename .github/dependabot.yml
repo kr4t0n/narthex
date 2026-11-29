@@ -27,8 +27,9 @@ updates:
       actions:
         patterns: ['*']
 
-  # The Dockerfile's base images, pinned by tag and digest. A golang bump has
-  # to keep go.mod's Go version in step.
+  # The Dockerfile's base images, pinned by tag and digest. A golang bump
+  # fails CI's check-go-version step until go.mod's go line moves with it in
+  # the same pull request.
   - package-ecosystem: docker
     directory: /
     schedule:
