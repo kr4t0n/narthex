@@ -1,0 +1,10 @@
+pcloud-exporter {{ include "pcloud-exporter.tag" . }} is installed as {{ .Release.Name }}, reading {{ .Values.pcloud.apiUrl }}.
+
+Metrics: http://{{ include "pcloud-exporter.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/metrics
+{{- if .Values.serviceMonitor.enabled }}
+Scraped through the ServiceMonitor {{ include "pcloud-exporter.fullname" . }}.
+{{- end }}
+
+pcloud_up 0 means the last call to pCloud failed; the pod's log says why:
+
+  kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "pcloud-exporter.fullname" . }}

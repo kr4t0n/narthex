@@ -1,0 +1,82 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  registry: docker.io
+  repository: kr4t0n/pcloud-exporter
+  # Empty takes the chart's appVersion.
+  tag: ""
+  # Empty leaves the field off, so Kubernetes picks.
+  pullPolicy: ""
+
+imagePullSecrets: []
+# - name: my-registry-creds
+
+pcloud:
+  # https://api.pcloud.com for accounts in the US data center,
+  # https://eapi.pcloud.com for accounts in the EU one: the `hostname` that
+  # pCloud's OAuth redirect returned.
+  apiUrl: https://api.pcloud.com
+  # A result serves every scrape for nine tenths of this, so pCloud is
+  # called about once per interval. A positive Go duration with a unit;
+  # match it to the scrape interval.
+  refreshInterval: 60s
+  # The OAuth access token. Set either accessToken, which the chart keeps in
+  # a Secret of its own, or existingSecret, a Secret you manage that holds
+  # the token under existingSecretKey.
+  accessToken: ""
+  existingSecret: ""
+  existingSecretKey: PCLOUD_ACCESS_TOKEN
+
+service:
+  type: ClusterIP
+  port: 10064
+  annotations: {}
+
+# A Prometheus Operator ServiceMonitor, for clusters that have its CRD.
+serviceMonitor:
+  enabled: false
+  interval: 60s
+  scrapeTimeout: 10s
+  # Labels your Prometheus selects ServiceMonitors by, such as
+  # `release: kube-prometheus-stack`.
+  labels: {}
+
+# Measured on a local build: about 15 MiB resident after 500 scrapes that
+# each called pCloud's API.
+resources:
+  requests:
+    cpu: 5m
+    memory: 16Mi
+  limits:
+    memory: 64Mi
+
+# The image's user is uid 65532 (distroless nonroot).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Both probe /healthz, which never calls pCloud, so a pCloud outage shows as
+# pcloud_up 0 instead of restarting the pod.
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 2
+  periodSeconds: 20
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 1
+  periodSeconds: 10
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

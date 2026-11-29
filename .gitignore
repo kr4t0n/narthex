@@ -1,0 +1,8 @@
+# Local secrets; .env.example holds the placeholders.
+.env
+
+# `go build -o bin/ ./cmd/...` output.
+/bin/
+
+# `go test -c` output.
+*.test
