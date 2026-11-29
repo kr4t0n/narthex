@@ -1,0 +1,38 @@
+# Version updates once a month, grouped, so they arrive as a few pull requests
+# rather than one per dependency.
+version: 2
+updates:
+  # go.mod and go.sum, the staticcheck and govulncheck tools included.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      go:
+        patterns: ['*']
+
+  # The workflows pin each action to a commit SHA with its tag in a comment;
+  # Dependabot moves both together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ['*']
+
+  # The Dockerfile's base images, pinned by tag and digest. A golang bump has
+  # to keep go.mod's Go version in step.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+      include: scope
