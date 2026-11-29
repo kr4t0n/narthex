@@ -47,8 +47,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
-Refuse values that would install an exporter that can never reach pCloud;
-it would only ever report pcloud_up 0.
+Refuse values that would leave the exporter without a token, and the slips
+it would refuse at startup, which would crash-loop the pod. The messages
+never quote apiUrl, which could hold a password or a token.
 */}}
 {{- define "pcloud-exporter.validate" -}}
 {{- if and .Values.pcloud.accessToken .Values.pcloud.existingSecret -}}
@@ -57,7 +58,11 @@ it would only ever report pcloud_up 0.
 {{- if not (or .Values.pcloud.accessToken .Values.pcloud.existingSecret) -}}
 {{- fail "Set pcloud.accessToken, or pcloud.existingSecret naming a Secret that holds the token." -}}
 {{- end -}}
-{{- if not (regexMatch "^https://[^/?#]+/?$" .Values.pcloud.apiUrl) -}}
-{{- fail (printf "pcloud.apiUrl must be https://<host>, such as https://api.pcloud.com, got %q." .Values.pcloud.apiUrl) -}}
+{{- if not (regexMatch "^https://[^/?#@\\s]+/?$" (toString .Values.pcloud.apiUrl)) -}}
+{{- fail "pcloud.apiUrl must be https://<host> with no user, path, query or fragment, such as https://api.pcloud.com." -}}
+{{- end -}}
+{{- $interval := toString .Values.pcloud.refreshInterval -}}
+{{- if not (and (regexMatch "^\\+?(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|ms|s|m|h))+$" $interval) (regexMatch "[1-9]" $interval)) -}}
+{{- fail (printf "pcloud.refreshInterval must be a positive Go duration with a unit, such as 60s or 5m, got %q." $interval) -}}
 {{- end -}}
 {{- end -}}
