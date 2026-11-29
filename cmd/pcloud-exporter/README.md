@@ -57,6 +57,8 @@ docker build --build-arg EXPORTER=pcloud-exporter -t pcloud-exporter .
 docker run --rm -p 10064:10064 --env-file .env pcloud-exporter
 ```
 
+Released images are on Docker Hub as `kr4t0n/pcloud-exporter:<version>`.
+
 In Kubernetes, use the [Helm chart](../../helm/pcloud-exporter/README.md).
 
 A Prometheus scrape config:
