@@ -47,21 +47,23 @@ type Client struct {
 // except on a loopback host, and name only a scheme, host and port.
 // httpClient sets the timeout; NewClient copies it and turns off redirects.
 func NewClient(apiURL, token string, httpClient *http.Client) (*Client, error) {
+	// No error quotes apiURL: a pasted URL can hold a password or a token.
+	// Scheme and host are quoted only once the URL is known to hold neither.
 	u, err := url.Parse(apiURL)
 	if err != nil {
-		return nil, fmt.Errorf("API URL %q: %w", apiURL, err)
+		return nil, errors.New("API URL is not a valid URL")
 	}
 	if u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("API URL %q must be a scheme and host only, such as https://api.pcloud.com", apiURL)
+		return nil, errors.New("API URL must be a scheme and host only, with no user, path, query or fragment, such as https://api.pcloud.com")
 	}
 	switch u.Scheme {
 	case "https":
 	case "http":
 		if !isLoopback(u.Hostname()) {
-			return nil, fmt.Errorf("API URL %q must use https unless its host is loopback", apiURL)
+			return nil, fmt.Errorf("API URL for host %q must use https unless the host is loopback", u.Host)
 		}
 	default:
-		return nil, fmt.Errorf("API URL %q must use https", apiURL)
+		return nil, fmt.Errorf("API URL scheme %q must be https", u.Scheme)
 	}
 	if token == "" {
 		return nil, errors.New("access token is empty")

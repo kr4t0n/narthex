@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -33,7 +34,8 @@ type config struct {
 
 func loadConfig(getenv func(string) string) (config, error) {
 	cfg := config{
-		accessToken:     getenv("PCLOUD_ACCESS_TOKEN"),
+		// A Secret made from a file often keeps the file's final newline.
+		accessToken:     strings.TrimSpace(getenv("PCLOUD_ACCESS_TOKEN")),
 		apiURL:          getenv("PCLOUD_API_URL"),
 		listenAddress:   getenv("PCLOUD_EXPORTER_LISTEN_ADDRESS"),
 		refreshInterval: time.Minute,
