@@ -24,6 +24,16 @@ narthex is a collection of Prometheus exporters in one Go module. README.md cove
 - `/healthz` never calls upstream, so probes cost nothing and an upstream outage doesn't restart pods.
 - Each exporter has its own default port, listed in README.md's exporter table. pcloud-exporter's is 10064, which had no entry in Prometheus's [default port allocations](https://github.com/prometheus/prometheus/wiki/Default-port-allocations) when it was chosen.
 
+## Releases
+
+README.md's "Releases" section has the steps; these are the reasons.
+
+- Each exporter is released on its own, by a tag `<name>/v<version>` on a commit that is on `main`. `.github/workflows/image.yml` reads it with `scripts/release-tag.sh`, then builds that exporter's image and smoke-checks it as a pull request does. It pushes `kr4t0n/<name>` as `:<major>.<minor>`, `:latest` and, last, `:<version>`, with `docker push` of the image the smoke check ran. A pre-release only gets `:<version>`. Pushes to `main` publish no image, so every tag on Docker Hub is a release, and one exporter's tag touches no other exporter's repository.
+- A version already on Docker Hub is refused, so a published image tag, which a published chart pins, never changes. The `image` job checks right before it logs in, not the `exporters` job, because re-running failed jobs reruns `image` and the jobs after it but keeps `exporters`' earlier result, and a rebuilt image differs from the published one (metadata-action stamps its `created` label). `:<version>` goes last, so a push that fails partway leaves the version unpublished, and a re-run finishes the release instead of refusing it.
+- `.github/workflows/helm-publish.yml` runs `scripts/publish-charts.sh` on `main`'s tip, after each push to `main` that changes a chart and at the end of each release. It adds a chart version when two things hold: gh-pages doesn't have it yet, and `docker.io/kr4t0n/<chart>:<appVersion>` can be pulled from Docker Hub without logging in, as the cluster pulls it. So the Helm repository never offers a chart whose image is missing, and the order of tag and bump doesn't matter. Bumping a chart's `version` is what publishes a change to it. `check-charts.sh` checks that each chart pulls exactly that image.
+- Only the Docker Hub login step reads the two secrets, through `secrets.*`. Pull requests and pushes to `main` skip it and the push, and pull requests never run helm-publish. Only helm-publish's job gets `contents: write`, which image.yml's `charts` job grants to its call, to push gh-pages.
+- Images are built for linux/amd64 only, because every node of the cluster is amd64. The build stage cross-compiles, so linux/arm64 would cost no emulation. Adding it means pushing from buildx instead of `docker push`, and the smoke check then runs only the amd64 image.
+
 ## Conventions
 
 - Metric names start with `<source>_` and end in their base unit (`_bytes`, `_seconds`). Help text is one sentence. `testutil.CollectAndLint` checks the names.
@@ -34,20 +44,22 @@ narthex is a collection of Prometheus exporters in one Go module. README.md cove
   - that scrapes one interval apart each make a call, with a fake fetcher that moves the clock forward by the call's duration;
   - where the credential goes in the request;
   - that the credential appears in no log line and nowhere in `/metrics`.
-- Each exporter has a `scripts/smoke/<name>.sh`. It runs a command, or `--image <image>`, against a fake API on loopback and checks `/metrics`. CI's `image` job runs it for each exporter in its matrix.
-- Each chart has values files in `ci/`, which `.helmignore` leaves out of the package. `scripts/check-charts.sh` lints and renders every chart with each of them. Bump a chart's `version` on every change to the chart; its `appVersion` names the image tag it pulls.
+- Each exporter has a `scripts/smoke/<name>.sh`. It runs a command, or `--image <image>`, against a fake API on loopback and checks `/metrics`. `image.yml`'s `image` job runs it for every exporter under `cmd/`.
+- Each chart has values files in `ci/`, which `.helmignore` leaves out of the package. `scripts/check-charts.sh` lints and renders every chart with each of them, and fails unless every render pulls only `docker.io/kr4t0n/<name>:<appVersion>`, so `ci/` values leave the image alone. Bump a chart's `version` on every change to the chart; its `appVersion` names the image tag it pulls.
 - GitHub Actions are pinned by commit SHA with the tag in a comment, and the Dockerfile's base images by tag and digest. The golang image's version stays equal to `go.mod`'s go line, which `scripts/check-go-version.sh` checks in CI's `lint` job.
 
 ## Adding an exporter
 
 1. `internal/<source>/`: the client, the collector, their tests, and `testdata/`.
 2. `cmd/<name>-exporter/`: `main.go`, and a `README.md` covering the metrics, the environment variables, how to get the credential, and how to run it.
-3. `helm/<name>-exporter/` with its `ci/` values, and `scripts/smoke/<name>-exporter.sh`.
+3. `helm/<name>-exporter/` with its `ci/` values, and `scripts/smoke/<name>-exporter.sh`. The chart is named after its folder and pulls `docker.io/kr4t0n/<name>-exporter:<appVersion>`.
 4. Register it:
-   - add `<name>-exporter` to the `image` job's matrix in `.github/workflows/ci.yml`;
    - add a row to README.md's exporter table;
    - add its variables to `.env.example`.
+
+   The workflows need no change: `image.yml` builds every folder under `cmd/`, and helm-publish publishes every chart under `helm/`.
 5. Give it a default port that no other exporter here uses.
+6. Release it with a tag `<name>-exporter/v<version>` once it is on `main`, as README.md's "Releases" says.
 
 ## Gotchas
 
@@ -59,9 +71,11 @@ narthex is a collection of Prometheus exporters in one Go module. README.md cove
 - The access token goes in the POST body (pCloud's HTTP JSON protocol takes parameters by GET or POST). So it never sits in a URL that Go's `*url.Error`, a proxy or an access log would print.
 - pCloud rate-limits by IP, with error 4000, "Too many login tries from this IP address."
 - `helm lint` doesn't fail on a template's `fail`; only `helm template` does. That's why `check-charts.sh` runs both.
+- `helm repo index --merge` rewrites the entry, `created` time included, of every tarball in the folder it indexes. `publish-charts.sh` therefore indexes new tarballs in a folder of their own and merges the old index into that, which keeps published entries as they were.
+- For a repository that doesn't exist, Docker Hub's registry answers 401, not 404, even with an anonymous pull token. `image-exists.sh` reads both as "can't be pulled".
 
 ## Known gaps
 
 - No exporter is checked against its live API in CI. pcloud-exporter's first real call happens on its first deployment.
-- No publish workflow exists yet. Images (Docker Hub, `kr4t0n/<name>`) and charts aren't published, so the image each chart pulls by default doesn't exist yet.
-- `main` has no branch protection yet.
+- No pull request runs the release path. image.yml's login and push steps run only for a release tag, and helm-publish only for a release, a push to `main` that changes a chart, or by hand. A pull request runs image.yml with those steps skipped.
+- `main`'s ruleset names its required checks one by one. A new exporter's `image (<name>-exporter)` check isn't required until it is added there, by hand, after the exporter lands: a required check that has never reported blocks every pull request.

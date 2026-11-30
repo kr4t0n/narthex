@@ -1,0 +1,104 @@
+name: helm-publish
+
+# Publishes the charts under helm/ to a Helm repository served by GitHub Pages
+# at https://kr4t0n.github.io/narthex/helm (the helm/ folder of the gh-pages
+# branch).
+#
+# It runs on pushes to main that touch the charts or this machinery, at the end
+# of every release in image.yml, and by hand. Each run packages main's charts
+# as scripts/publish-charts.sh decides: a chart version that isn't on gh-pages
+# yet, once the image its appVersion names can be pulled from Docker Hub.
+# Bumping a chart's version is what releases it. Running again changes nothing.
+#
+# The gh-pages branch is created by the first run that publishes a chart.
+# Serving it with GitHub Pages is a one-time step in the repository's settings.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'helm/**'
+      - '.github/workflows/helm-publish.yml'
+      - 'scripts/check-charts.sh'
+      - 'scripts/image-exists.sh'
+      - 'scripts/publish-charts.sh'
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push to gh-pages
+    concurrency:
+      # Anything else that pushes to gh-pages must share this group, or two
+      # runs race on `git push`. Never cancelled: a run may be halfway through
+      # publishing a version.
+      group: gh-pages-publish
+      cancel-in-progress: false
+    steps:
+      # main's tip, also when a release tag called this: every run publishes
+      # from the same place.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.1
+
+      # A published version can't be taken back, so a chart that doesn't lint
+      # or render, or pulls another image than publish-charts.sh checks, stops
+      # here.
+      - name: Lint and render every chart
+        run: scripts/check-charts.sh
+
+      - name: Check out gh-pages, or start it
+        run: |
+          set -euo pipefail
+          # Exit status 2 means no such branch; anything else non-zero means
+          # GitHub couldn't be asked.
+          rc=0
+          git ls-remote --exit-code --heads origin gh-pages >/dev/null || rc=$?
+          case "$rc" in
+            0)
+              git fetch --depth 1 origin gh-pages
+              # -B makes a local gh-pages branch at the fetched tip, so the
+              # push below has a branch to push.
+              git worktree add -B gh-pages pages origin/gh-pages
+              ;;
+            2)
+              echo "gh-pages doesn't exist yet; starting it as a branch with no history"
+              git worktree add --detach pages
+              git -C pages checkout --orphan gh-pages
+              git -C pages rm -rf --quiet .
+              ;;
+            *) exit "$rc" ;;
+          esac
+
+      - name: Package and index the charts
+        env:
+          # The base of every download URL in index.yaml, whose entries are
+          # absolute: a wrong base gives 404s at install time.
+          REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/helm
+        run: scripts/publish-charts.sh pages/helm "$REPO_URL"
+
+      - name: Commit and push to gh-pages
+        working-directory: pages
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- helm)" ]; then
+            echo "no chart to publish"
+            exit 0
+          fi
+          # Pages runs Jekyll otherwise, which drops files whose names start
+          # with an underscore.
+          touch .nojekyll
+          git add helm .nojekyll
+          src="$(git -C "$GITHUB_WORKSPACE" rev-parse --short=7 HEAD)"
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m "chore(helm): publish charts from $src"
+          git push origin gh-pages
+          git log -1 --stat --format='pushed %h to gh-pages'

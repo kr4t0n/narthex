@@ -9,18 +9,21 @@ Runs [pcloud-exporter](../../cmd/pcloud-exporter/README.md). It installs:
 
 ## Install
 
-From a checkout of this repo, with the token in a Secret you manage:
+From narthex's Helm repository, with the token in a Secret you manage:
 
 ```sh
 kubectl create secret generic pcloud-exporter-token --from-env-file=.env
-helm install pcloud-exporter helm/pcloud-exporter \
+helm repo add narthex https://kr4t0n.github.io/narthex/helm
+helm install pcloud-exporter narthex/pcloud-exporter \
   --set pcloud.existingSecret=pcloud-exporter-token \
   --set pcloud.apiUrl=https://eapi.pcloud.com    # for an account in the EU data center
 ```
 
+From a checkout of this repo, install `helm/pcloud-exporter` instead of `narthex/pcloud-exporter`.
+
 `--from-env-file=.env` takes the token from `.env`, under the key `PCLOUD_ACCESS_TOKEN` that `pcloud.existingSecretKey` names by default. Setting `pcloud.accessToken` instead makes the chart create the Secret, and then the token is also stored in the release's values.
 
-The chart pulls `docker.io/kr4t0n/pcloud-exporter:<appVersion>` by default. That image isn't published yet: build and push one yourself, then set `image.repository` and `image.tag`.
+The chart pulls `docker.io/kr4t0n/pcloud-exporter:<appVersion>` by default, the exporter release this chart version was published for. To run another build, set `image.repository` and `image.tag`.
 
 To be scraped through the Prometheus Operator, set `serviceMonitor.enabled=true`, plus the labels your Prometheus selects ServiceMonitors by in `serviceMonitor.labels`.
 
