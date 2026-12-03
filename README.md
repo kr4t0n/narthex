@@ -9,7 +9,7 @@ Prometheus exporters for services that have no exporter of their own. Each expor
 | `pcloud-exporter` | A pCloud account's storage quota and used space | 10064 | [exporter](cmd/pcloud-exporter/README.md), [chart](helm/pcloud-exporter/README.md) |
 | `plex-exporter` | A Plex Media Server's version, playback sessions and library sizes | 10065 | [exporter](cmd/plex-exporter/README.md), [chart](helm/plex-exporter/README.md) |
 
-Every exporter has a default port of its own, so several can run side by side on one host. Each exporter's README lists its metrics and environment variables; `.env.example` holds them all with placeholder values.
+Every exporter has a default port of its own, so several can run side by side on one host. Each exporter's README lists its metrics and environment variables, and `<name>.env.example` holds them with placeholder values. Copy it to `<name>.env`, which git ignores: one file per exporter, so a Secret or a container made from it holds no other exporter's token.
 
 ## Development
 

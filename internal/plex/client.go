@@ -208,7 +208,7 @@ type part struct {
 }
 
 // kindOf tells how a session's media reaches the player from its first part
-// that carries a decision. A part transcodes when one of its streams is
+// whose decision is directplay or transcode. A part transcodes when one of its streams is
 // transcoded, or is a subtitle burned into the video, which transcodes the
 // video too. Otherwise a part with a "transcode" decision only changes its
 // container: a direct stream. Anything else is unknown, so a shape the

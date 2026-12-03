@@ -21,7 +21,7 @@ The usual Go `go_*` and `process_*` metrics come too.
 
 Every `kind` and `state` pair, and every `location`, is reported, as 0 when no session has it. `section` is the section's title and `type` its type; two sections with the same title and type are added up.
 
-No label names a user, a title, a device, an address or the server: one exporter serves one server, and Prometheus's `job` and `instance` labels name it.
+No label names a user, a media title, a device, an address or the server: one exporter serves one server, and Prometheus's `job` and `instance` labels name it.
 
 Plex is called when the exporter is scraped. A refresh makes one call each to `/`, `/status/sessions` and `/library/sections/all`, plus one per library section. Its result, a failure included, then serves every scrape for nine tenths of `PLEX_REFRESH_INTERVAL`, counted from the refresh's start. So a scrape every interval refreshes every time, and several Prometheus servers scraping within one interval share a refresh. Each refresh times out after 5 s.
 
@@ -71,15 +71,15 @@ The default `PLEX_URL` is the server in the exporter's own pod, where the export
    ```
    Set `PLEX_TOKEN` to your server's `accessToken`. Its `connections` list the server's addresses; an `https://<address>.<hash>.plex.direct:32400` one gives the `<hash>` for `PLEX_TLS_SERVER_NAME`.
 
-The app shows up as "narthex plex-exporter" in the account's Authorized Devices, where removing it revokes its token alone. Plex documents no narrower token: treat it as giving access to the whole Plex account. Keep it in `.env` or a Kubernetes Secret, never in a file git tracks.
+The PIN's token shows up as "narthex plex-exporter" in the account's Authorized Devices, where removing it revokes that token. Plex doesn't document whether that also revokes the server's `accessToken`, the one the exporter uses, nor any narrower token: treat the server's token as giving access to the whole Plex account. Keep it in `plex-exporter.env` or a Kubernetes Secret, never in a file git tracks.
 
 ## Running
 
 Locally, from the repo root, against a server on this machine:
 
 ```sh
-cp .env.example .env    # then set PLEX_TOKEN
-set -a; . ./.env; set +a
+cp plex-exporter.env.example plex-exporter.env    # then set PLEX_TOKEN
+set -a; . ./plex-exporter.env; set +a
 go run ./cmd/plex-exporter
 curl -s localhost:10065/metrics | grep '^plex_'
 ```
@@ -88,7 +88,7 @@ With Docker, against a server elsewhere:
 
 ```sh
 docker build --build-arg EXPORTER=plex-exporter -t plex-exporter .
-docker run --rm -p 10065:10065 --env-file .env -e PLEX_URL=https://plex.example.com plex-exporter
+docker run --rm -p 10065:10065 --env-file plex-exporter.env -e PLEX_URL=https://plex.example.com plex-exporter
 ```
 
 Released images are on Docker Hub as `kr4t0n/plex-exporter:<version>`.

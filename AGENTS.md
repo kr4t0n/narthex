@@ -20,10 +20,10 @@ narthex is a collection of Prometheus exporters in one Go module. README.md cove
 
 ## Decisions
 
-- Configuration comes only from environment variables, with no flags and no config file, so `.env`, `docker run --env-file` and the chart's `env` all set the same names. Each name starts with the source, as in `PCLOUD_...`.
+- Configuration comes only from environment variables, with no flags and no config file, so `<name>.env`, `docker run --env-file` and the chart's `env` all set the same names. Each name starts with the source, as in `PCLOUD_...`.
 - Invalid configuration exits at startup with status 2. Its error never quotes a URL's user, password or query, which can hold a secret. An upstream failure never exits. It shows as `<source>_up 0`, with the other metrics left out rather than stale, and one log line per failed call (per failed refresh in plex-exporter).
 - Upstream is called on scrape, and a result answers every scrape for nine tenths of the interval from its call's start. Scrapes one interval apart therefore each make a call, even when their timing wobbles. Several Prometheus servers or a fast scrape config can't multiply calls to a rate-limited API, and a bad credential isn't retried on every scrape. Measuring from the call's end instead would make scrapes one interval apart call only every other time.
-- No label identifies the account (no email, no user id), and none in plex-exporter names a viewer, a title, a device, an address or the server. One process serves one account or one server, and Prometheus's `job` and `instance` labels name it.
+- No label identifies the account (no email, no user id), and none in plex-exporter names a viewer, a media title, a device, an address or the server. One process serves one account or one server, and Prometheus's `job` and `instance` labels name it.
 - Upstream URLs must be HTTPS, except on a loopback host. Loopback serves the fake APIs in tests and smoke scripts, and an upstream in the exporter's own pod: plex-exporter can run as a sidecar beside Plex and call `http://127.0.0.1:32400`, so its token never leaves the pod. Redirects are not followed.
 - `/healthz` never calls upstream, so probes cost nothing and an upstream outage doesn't restart pods.
 - Each exporter has its own default port, listed in README.md's exporter table. pcloud-exporter's is 10064 and plex-exporter's 10065, neither of which had an entry in Prometheus's [default port allocations](https://github.com/prometheus/prometheus/wiki/Default-port-allocations) when they were chosen. That page's Plex entry, 9594, belongs to another project's exporter.
@@ -59,7 +59,7 @@ README.md's "Releases" section has the steps; these are the reasons.
 3. `helm/<name>-exporter/` with its `ci/` values, and `scripts/smoke/<name>-exporter.sh`. The chart is named after its folder and pulls `docker.io/kr4t0n/<name>-exporter:<appVersion>`.
 4. Register it:
    - add a row to README.md's exporter table;
-   - add its variables to `.env.example`.
+   - add `<name>-exporter.env.example` with its variables, and only its own, since the docs build Secrets and containers from the whole file.
 
    The workflows need no change: `image.yml` builds every folder under `cmd/`, and helm-publish publishes every chart under `helm/`.
 5. Give it a default port that no other exporter here uses.

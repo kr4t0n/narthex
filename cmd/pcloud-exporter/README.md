@@ -37,15 +37,15 @@ pCloud issues OAuth access tokens to apps ([authorize](https://docs.pcloud.com/m
 3. pCloud sends the browser to `http://localhost/#access_token=…&token_type=bearer&uid=…&locationid=…&hostname=…`. That page won't load, and doesn't need to: everything is in the address.
 4. Set `PCLOUD_ACCESS_TOKEN` to the `access_token` value, and `PCLOUD_API_URL` to `https://` followed by the `hostname` value.
 
-The token gives access to the account. Keep it in `.env` or a Kubernetes Secret, never in a file git tracks.
+The token gives access to the account. Keep it in `pcloud-exporter.env` or a Kubernetes Secret, never in a file git tracks.
 
 ## Running
 
 Locally, from the repo root:
 
 ```sh
-cp .env.example .env    # then set PCLOUD_ACCESS_TOKEN and PCLOUD_API_URL
-set -a; . ./.env; set +a
+cp pcloud-exporter.env.example pcloud-exporter.env    # then set PCLOUD_ACCESS_TOKEN and PCLOUD_API_URL
+set -a; . ./pcloud-exporter.env; set +a
 go run ./cmd/pcloud-exporter
 curl -s localhost:10064/metrics | grep '^pcloud_'
 ```
@@ -54,7 +54,7 @@ With Docker:
 
 ```sh
 docker build --build-arg EXPORTER=pcloud-exporter -t pcloud-exporter .
-docker run --rm -p 10064:10064 --env-file .env pcloud-exporter
+docker run --rm -p 10064:10064 --env-file pcloud-exporter.env pcloud-exporter
 ```
 
 Released images are on Docker Hub as `kr4t0n/pcloud-exporter:<version>`.

@@ -14,7 +14,7 @@ Install it once per server. A chart that runs Plex can instead run the exporter 
 From narthex's Helm repository, with the token in a Secret you manage:
 
 ```sh
-kubectl create secret generic plex-exporter-token --from-env-file=.env
+kubectl create secret generic plex-exporter-token --from-env-file=plex-exporter.env
 helm repo add narthex https://kr4t0n.github.io/narthex/helm
 helm install plex-exporter narthex/plex-exporter \
   --set plex.existingSecret=plex-exporter-token \
@@ -23,7 +23,7 @@ helm install plex-exporter narthex/plex-exporter \
 
 From a checkout of this repo, install `helm/plex-exporter` instead of `narthex/plex-exporter`.
 
-`--from-env-file=.env` takes the token from `.env`, under the key `PLEX_TOKEN` that `plex.existingSecretKey` names by default. Setting `plex.token` instead makes the chart create the Secret, and then the token is also stored in the release's values.
+`--from-env-file=plex-exporter.env` takes the token from that file, under the key `PLEX_TOKEN` that `plex.existingSecretKey` names by default. Setting `plex.token` instead makes the chart create the Secret, and then the token is also stored in the release's values.
 
 To reach Plex's own HTTPS on its Service or an IP address, set `plex.url` to that address and `plex.tlsServerName` to a name on Plex's certificate, `<anything>.<hash>.plex.direct`. The exporter's README says where to find `<hash>`.
 
