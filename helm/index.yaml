@@ -43,4 +43,26 @@ entries:
     urls:
     - https://kr4t0n.github.io/narthex/helm/pcloud-exporter-0.1.1.tgz
     version: 0.1.1
-generated: "2026-12-03T05:55:33.430573575Z"
+  plex-exporter:
+  - apiVersion: v2
+    appVersion: 0.1.0
+    created: "2026-12-03T06:08:12.337615736Z"
+    description: Prometheus exporter for a Plex Media Server's version, playback sessions
+      and library sizes.
+    digest: ded79996f4ec05428dd1d25d2c8f99ed8076774c5147eb1a3f498c46638aa5c4
+    home: https://github.com/kr4t0n/narthex
+    keywords:
+    - prometheus
+    - exporter
+    - plex
+    maintainers:
+    - name: kr4t0n
+      url: https://github.com/kr4t0n
+    name: plex-exporter
+    sources:
+    - https://github.com/kr4t0n/narthex
+    type: application
+    urls:
+    - https://kr4t0n.github.io/narthex/helm/plex-exporter-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-03T06:08:12.336981014Z"
