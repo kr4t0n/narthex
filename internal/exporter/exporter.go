@@ -1,6 +1,7 @@
 // Package exporter holds what every narthex exporter shares: the registry
-// with Go's runtime and process metrics, and the HTTP server that serves
-// /metrics and /healthz until its context ends.
+// with Go's runtime and process metrics, the HTTP server that serves
+// /metrics and /healthz until its context ends, the cache that keeps an
+// upstream's answer between scrapes, and the rules for upstream URLs.
 package exporter
 
 import (

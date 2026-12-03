@@ -7,6 +7,7 @@ Prometheus exporters for services that have no exporter of their own. Each expor
 | Exporter | Measures | Default port | Docs |
 |---|---|---|---|
 | `pcloud-exporter` | A pCloud account's storage quota and used space | 10064 | [exporter](cmd/pcloud-exporter/README.md), [chart](helm/pcloud-exporter/README.md) |
+| `plex-exporter` | A Plex Media Server's version, playback sessions and library sizes | 10065 | [exporter](cmd/plex-exporter/README.md), [chart](helm/plex-exporter/README.md) |
 
 Every exporter has a default port of its own, so several can run side by side on one host. Each exporter's README lists its metrics and environment variables; `.env.example` holds them all with placeholder values.
 
@@ -43,15 +44,18 @@ go tool govulncheck ./...
 scripts/check-charts.sh
 scripts/check-go-version.sh
 gitleaks git --redact --no-banner
-docker build --build-arg EXPORTER=pcloud-exporter -t pcloud-exporter:ci .
-scripts/smoke/pcloud-exporter.sh --image pcloud-exporter:ci
+for name in pcloud-exporter plex-exporter; do   # every folder under cmd/
+  docker build --build-arg EXPORTER=$name -t $name:ci .
+  scripts/smoke/$name.sh --image $name:ci
+done
 ```
 
 The tests and the smoke check run against a fake API on loopback. They need no credential and no network. Without Docker, run the smoke check against a local build instead:
 
 ```sh
-go build -o bin/ ./cmd/pcloud-exporter
+go build -o bin/ ./cmd/...
 scripts/smoke/pcloud-exporter.sh bin/pcloud-exporter
+scripts/smoke/plex-exporter.sh bin/plex-exporter
 ```
 
 ### Layout
@@ -59,7 +63,7 @@ scripts/smoke/pcloud-exporter.sh bin/pcloud-exporter
 ```text
 cmd/<name>/               an exporter's main package and its README
 internal/<source>/        its API client and Prometheus collector, with tests and testdata/
-internal/exporter/        shared by every exporter: the registry and the /metrics and /healthz server
+internal/exporter/        shared by every exporter: the registry, the /metrics and /healthz server, the scrape cache and the URL checks
 helm/<name>/              its Helm chart, with ci/ values that CI renders it with
 scripts/smoke/<name>.sh   runs it against a fake API and checks /metrics
 scripts/check-charts.sh   lints and renders every chart, and checks the image it pulls
@@ -74,7 +78,7 @@ AGENTS.md describes how the pieces fit, the conventions, and the steps for addin
 
 ## Deployment
 
-Each exporter runs as a container, or in Kubernetes from its Helm chart. Released images are on Docker Hub as `kr4t0n/<name>`, tagged with the version. Released charts are in the Helm repository `https://kr4t0n.github.io/narthex/helm`:
+Each exporter runs as a container, or in Kubernetes from its Helm chart. plex-exporter can also run as a sidecar in Plex's own pod, as its README describes. Released images are on Docker Hub as `kr4t0n/<name>`, tagged with the version. Released charts are in the Helm repository `https://kr4t0n.github.io/narthex/helm`:
 
 ```sh
 helm repo add narthex https://kr4t0n.github.io/narthex/helm

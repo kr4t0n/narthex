@@ -283,7 +283,7 @@ func failures(t *testing.T) []struct {
 		a    answer
 	}{
 		{"bad token", "/", answer{status: http.StatusUnauthorized, body: []byte("<html>401 Unauthorized</html>")}},
-		{"sessions forbidden to a shared user", "/status/sessions", answer{status: http.StatusForbidden}},
+		{"sessions refused with 403", "/status/sessions", answer{status: http.StatusForbidden}},
 		{"HTTP 500 on the sections", "/library/sections/all", answer{status: http.StatusInternalServerError}},
 		{"a section gone", "/library/sections/2/all", answer{status: http.StatusNotFound}},
 		{"XML instead of JSON", "/", answer{body: []byte(`<MediaContainer version="1.40.2.8395-c67dce28e"/>`)}},

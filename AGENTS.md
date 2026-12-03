@@ -10,19 +10,23 @@ narthex is a collection of Prometheus exporters in one Go module. README.md cove
   - `NewRegistry` registers the Go and process collectors plus the exporter's own.
   - `Handler` serves `GET /metrics` and `GET /healthz`.
   - `Serve` shuts down gracefully when its context ends, which `main` ties to SIGINT and SIGTERM.
+  - `Cache` keeps an upstream call's result, failures included, for nine tenths of the refresh interval, counted from the call's start. It holds a mutex across the call, so concurrent scrapes share one call.
+  - `UpstreamURL` and `NoRedirects` apply the URL rules under "Decisions".
 
   Share more only once a second exporter repeats it.
-- In pcloud-exporter, `Collector.Collect` calls `Client.UserInfo` (POST `/userinfo`) and keeps the result, failures included, for nine tenths of the refresh interval, counted from the call's start. It holds a mutex across the call, so concurrent scrapes share one call.
+- Each collector's `Collect` gets its result through a `Cache`:
+  - pcloud-exporter's from `Client.UserInfo` (POST `/userinfo`);
+  - plex-exporter's from `Client.Snapshot`, one refresh that calls GET `/`, `/status/sessions`, `/library/sections/all` and one size-0 page per section, and fails whole when any call fails.
 
 ## Decisions
 
 - Configuration comes only from environment variables, with no flags and no config file, so `.env`, `docker run --env-file` and the chart's `env` all set the same names. Each name starts with the source, as in `PCLOUD_...`.
-- Invalid configuration exits at startup with status 2. Its error never quotes a URL's user, password or query, which can hold a secret. An upstream failure never exits. It shows as `<source>_up 0`, with the usage metrics left out rather than stale, and one log line per failed call.
+- Invalid configuration exits at startup with status 2. Its error never quotes a URL's user, password or query, which can hold a secret. An upstream failure never exits. It shows as `<source>_up 0`, with the other metrics left out rather than stale, and one log line per failed call (per failed refresh in plex-exporter).
 - Upstream is called on scrape, and a result answers every scrape for nine tenths of the interval from its call's start. Scrapes one interval apart therefore each make a call, even when their timing wobbles. Several Prometheus servers or a fast scrape config can't multiply calls to a rate-limited API, and a bad credential isn't retried on every scrape. Measuring from the call's end instead would make scrapes one interval apart call only every other time.
-- No label identifies the account (no email, no user id). One process serves one account, and Prometheus's `job` and `instance` labels name it.
-- Upstream URLs must be HTTPS. `http://` is accepted only for a loopback host, for the fake APIs in tests and smoke scripts. Redirects are not followed.
+- No label identifies the account (no email, no user id), and none in plex-exporter names a viewer, a title, a device, an address or the server. One process serves one account or one server, and Prometheus's `job` and `instance` labels name it.
+- Upstream URLs must be HTTPS, except on a loopback host. Loopback serves the fake APIs in tests and smoke scripts, and an upstream in the exporter's own pod: plex-exporter can run as a sidecar beside Plex and call `http://127.0.0.1:32400`, so its token never leaves the pod. Redirects are not followed.
 - `/healthz` never calls upstream, so probes cost nothing and an upstream outage doesn't restart pods.
-- Each exporter has its own default port, listed in README.md's exporter table. pcloud-exporter's is 10064, which had no entry in Prometheus's [default port allocations](https://github.com/prometheus/prometheus/wiki/Default-port-allocations) when it was chosen.
+- Each exporter has its own default port, listed in README.md's exporter table. pcloud-exporter's is 10064 and plex-exporter's 10065, neither of which had an entry in Prometheus's [default port allocations](https://github.com/prometheus/prometheus/wiki/Default-port-allocations) when they were chosen. That page's Plex entry, 9594, belongs to another project's exporter.
 
 ## Releases
 
@@ -40,7 +44,7 @@ README.md's "Releases" section has the steps; these are the reasons.
 - Tests run against `httptest` servers that answer with hand-written fixtures from `internal/<source>/testdata/`, shaped like the examples in the upstream docs. No test or fixture holds a real credential, and none reaches the network.
 - Tests pin:
   - each metric's exposition, with `testutil.CollectAndCompare`;
-  - for each kind of failure, `<source>_up 0` with no usage metrics;
+  - for each kind of failure, `<source>_up 0` with no other metrics from upstream;
   - that scrapes one interval apart each make a call, with a fake fetcher that moves the clock forward by the call's duration;
   - where the credential goes in the request;
   - that the credential appears in no log line and nowhere in `/metrics`.
@@ -70,12 +74,21 @@ README.md's "Releases" section has the steps; these are the reasons.
 - The access token is trimmed of surrounding whitespace, since a Secret made from a file often keeps the file's final newline.
 - The access token goes in the POST body (pCloud's HTTP JSON protocol takes parameters by GET or POST). So it never sits in a URL that Go's `*url.Error`, a proxy or an access log would print.
 - pCloud rate-limits by IP, with error 4000, "Too many login tries from this IP address."
+- plex-exporter follows Plex's own API spec, [developer.plex.tv/pms](https://developer.plex.tv/pms/), version 1.2.5, read on 2026-12-02. It says "Supported in PMS >= 1.43.6"; older servers may answer differently. The fixtures follow its examples and schemas, not a recorded answer.
+- Plex answers XML unless a request sends `Accept: application/json`. The client always sends it, and any other answer fails the refresh.
+- The spec's `/status/sessions` schema doesn't define the `decision` fields the session kind comes from. Only that endpoint's example shows `Part.decision` (`directplay`); the values `directplay`, `transcode` and `none` for a part, and `copy`, `transcode`, `burn` and the rest for a stream, come from the transcode-decision schema (`mediaContainerWithDecision`). `kindOf` is therefore an inference, and anything it doesn't recognise is `unknown`. Community clients read `TranscodeSession.videoDecision` instead, which the spec doesn't define, so the exporter doesn't.
+- A library section's size comes from a page of size 0 (`X-Plex-Container-Start: 0`, `X-Plex-Container-Size: 0`). The spec says such an answer gives the total in `totalSize` or the `X-Plex-Container-Total-Size` header, and that an answer may not be paginated at all, in which case `size` counts every item.
+- The spec allows `/status/sessions` only for an admin's token. Whatever status a shared user's token gets there fails the refresh, so it shows as `plex_up 0`. `/` answers the owner's `myPlexUsername` and the server's `friendlyName`; neither reaches a label.
+- The token goes only in the `X-Plex-Token` header, never in a query parameter, though Plex takes both. So it never sits in a URL that Go's `*url.Error`, a proxy or an access log would print.
+- Plex's own HTTPS certificate names only `*.<hash>.plex.direct` (the spec gives servers' URLs as `https://{IP-description}.{identifier}.plex.direct:{port}`). `PLEX_TLS_SERVER_NAME` checks it when `PLEX_URL` is an IP address or a Service name.
+- Plex ignores `127.0.0.1` in its "allowed without auth" networks once the server is signed in to an account (Plex support article 200430283), so a sidecar still needs a token.
+- A sidecar in Plex's pod gets a liveness probe and no readiness probe: a container that isn't ready takes the whole pod, Plex included, out of its Service.
 - `helm lint` doesn't fail on a template's `fail`; only `helm template` does. That's why `check-charts.sh` runs both.
 - `helm repo index --merge` rewrites the entry, `created` time included, of every tarball in the folder it indexes. `publish-charts.sh` therefore indexes new tarballs in a folder of their own and merges the old index into that, which keeps published entries as they were.
 - For a repository that doesn't exist, Docker Hub's registry answers 401, not 404, even with an anonymous pull token. `image-exists.sh` reads both as "can't be pulled".
 
 ## Known gaps
 
-- No exporter is checked against its live API in CI. pcloud-exporter's first real call happens on its first deployment.
+- No exporter is checked against its live API in CI. pcloud-exporter's and plex-exporter's first real calls happen on their first deployments; plex-exporter's also checks how a real server encodes session decisions.
 - No pull request runs the release path. image.yml's login and push steps run only for a release tag, and helm-publish only for a release, a push to `main` that changes a chart, or by hand. A pull request runs image.yml with those steps skipped.
 - `main`'s ruleset names its required checks one by one. A new exporter's `image (<name>-exporter)` check isn't required until it is added there, by hand, after the exporter lands: a required check that has never reported blocks every pull request.
