@@ -1,5 +1,5 @@
-# Local secrets; .env.example holds the placeholders.
-.env
+# Local secrets: <name>.env, copied from <name>.env.example, and .env.
+*.env
 
 # `go build -o bin/ ./cmd/...` output.
 /bin/

@@ -1,0 +1,55 @@
+{
+  "MediaContainer": {
+    "size": 6,
+    "Metadata": [
+      {
+        "title": "Example Movie",
+        "type": "movie",
+        "Media": [{"id": 1, "Part": [{"id": 1, "decision": "directplay", "Stream": [{"streamType": 1, "location": "direct"}, {"streamType": 2, "location": "direct"}]}]}],
+        "User": {"id": "1", "title": "viewer-one"},
+        "Player": {"address": "192.0.2.10", "machineIdentifier": "player-one", "product": "Plex Web", "state": "playing", "title": "living-room", "local": true},
+        "Session": {"id": "session-one", "bandwidth": 5212, "location": "lan"}
+      },
+      {
+        "title": "Example Episode",
+        "type": "episode",
+        "Media": [{"id": 2, "Part": [{"id": 2, "decision": "transcode", "Stream": [{"streamType": 1, "decision": "copy"}, {"streamType": 2, "decision": "copy"}]}]}],
+        "User": {"id": "2", "title": "viewer-two"},
+        "Player": {"address": "198.51.100.20", "machineIdentifier": "player-two", "product": "Plex for iOS", "state": "paused", "title": "phone", "local": false},
+        "Session": {"id": "session-two", "bandwidth": 3000, "location": "wan"}
+      },
+      {
+        "title": "Example Movie",
+        "type": "movie",
+        "Media": [{"id": 3, "Part": [{"id": 3, "decision": "transcode", "Stream": [{"streamType": 1, "decision": "transcode"}, {"streamType": 2, "decision": "copy"}]}]}],
+        "User": {"id": "3", "title": "viewer-three"},
+        "Player": {"address": "198.51.100.30", "machineIdentifier": "player-three", "product": "Plex for Android", "state": "playing", "title": "tablet", "local": false},
+        "Session": {"id": "session-three", "bandwidth": 8000, "location": "wan"}
+      },
+      {
+        "title": "Example Episode",
+        "type": "episode",
+        "Media": [{"id": 4, "Part": [{"id": 4, "decision": "transcode", "Stream": [{"streamType": 1, "decision": "copy"}, {"streamType": 2, "decision": "copy"}, {"streamType": 3, "decision": "burn"}]}]}],
+        "User": {"id": "1", "title": "viewer-one"},
+        "Player": {"address": "192.0.2.11", "machineIdentifier": "player-four", "product": "Plex for Roku", "state": "buffering", "title": "bedroom", "local": true},
+        "Session": {"id": "session-four", "bandwidth": 4000, "location": "lan"}
+      },
+      {
+        "title": "Example Track",
+        "type": "track",
+        "Media": [{"id": 5, "Part": [{"id": 5, "decision": "directplay"}]}],
+        "User": {"id": "2", "title": "viewer-two"},
+        "Player": {"address": "192.0.2.12", "machineIdentifier": "player-five", "product": "Plexamp", "state": "playing", "title": "kitchen", "local": true},
+        "Session": {"id": "session-five", "bandwidth": 320, "location": "lan"}
+      },
+      {
+        "title": "Example Clip",
+        "type": "clip",
+        "Media": [{"id": 6, "Part": [{"id": 6}]}],
+        "User": {"id": "3", "title": "viewer-three"},
+        "Player": {"address": "192.0.2.13", "machineIdentifier": "player-six", "product": "Plex Web", "state": "stopped", "title": "office", "local": true},
+        "Session": {"id": "session-six"}
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "allowSharing": true,
+    "friendlyName": "eng-1",
+    "machineIdentifier": "0123456789abcdef0123456789abcdef01234567",
+    "myPlex": true,
+    "myPlexSigninState": "ok",
+    "myPlexSubscription": true,
+    "myPlexUsername": "owner@example.com",
+    "platform": "Linux",
+    "platformVersion": "6.1",
+    "transcoderActiveVideoSessions": 2,
+    "updatedAt": 1714653009,
+    "version": "1.40.2.8395-c67dce28e",
+    "Directory": [
+      {
+        "count": 1,
+        "key": "key",
+        "title": "title"
+      }
+    ]
+  }
+}

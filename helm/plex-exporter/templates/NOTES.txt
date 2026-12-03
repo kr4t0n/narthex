@@ -1,0 +1,10 @@
+plex-exporter {{ include "plex-exporter.tag" . }} is installed as {{ .Release.Name }}, reading {{ .Values.plex.url }}.
+
+Metrics: http://{{ include "plex-exporter.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/metrics
+{{- if .Values.serviceMonitor.enabled }}
+Scraped through the ServiceMonitor {{ include "plex-exporter.fullname" . }}.
+{{- end }}
+
+plex_up 0 means the last refresh from Plex failed; the pod's log says why:
+
+  kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "plex-exporter.fullname" . }}

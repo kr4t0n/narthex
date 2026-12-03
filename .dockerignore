@@ -1,4 +1,5 @@
-# The build needs only the Go sources; everything else, .env included, stays out.
+# The build needs only the Go sources; everything else, the <name>.env files
+# included, stays out.
 *
 !go.mod
 !go.sum
