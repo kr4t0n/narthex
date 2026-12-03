@@ -1,0 +1,48 @@
+{
+  "MediaContainer": {
+    "size": 3,
+    "allowSync": true,
+    "title1": "Plex Library",
+    "Directory": [
+      {
+        "allowSync": true,
+        "key": "1",
+        "type": "movie",
+        "title": "Movies",
+        "agent": "tv.plex.agents.movie",
+        "scanner": "Plex Movie",
+        "language": "en-US",
+        "updatedAt": 1689270983,
+        "scannedAt": 1706626696,
+        "hidden": false,
+        "Location": [{"id": 1, "path": "/data/movies"}]
+      },
+      {
+        "allowSync": true,
+        "key": "2",
+        "type": "show",
+        "title": "TV Shows",
+        "agent": "tv.plex.agents.series",
+        "scanner": "Plex TV Series",
+        "language": "en-US",
+        "updatedAt": 1682628353,
+        "scannedAt": 1714485942,
+        "hidden": false,
+        "Location": [{"id": 2, "path": "/data/shows"}]
+      },
+      {
+        "allowSync": true,
+        "key": "3",
+        "type": "artist",
+        "title": "Music",
+        "agent": "tv.plex.agents.music",
+        "scanner": "Plex Music",
+        "language": "en-US",
+        "updatedAt": 1690487664,
+        "scannedAt": 1690487664,
+        "hidden": false,
+        "Location": [{"id": 3, "path": "/data/music"}]
+      }
+    ]
+  }
+}

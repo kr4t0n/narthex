@@ -1,0 +1,10 @@
+{
+  "MediaContainer": {
+    "size": 0,
+    "totalSize": 57,
+    "offset": 0,
+    "allowSync": true,
+    "librarySectionID": 3,
+    "identifier": "com.plexapp.plugins.library"
+  }
+}
