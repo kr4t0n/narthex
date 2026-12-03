@@ -3,6 +3,27 @@ entries:
   pcloud-exporter:
   - apiVersion: v2
     appVersion: 0.1.0
+    created: "2026-12-03T05:55:33.431047815Z"
+    description: Prometheus exporter for a pCloud account's storage quota and used
+      space.
+    digest: 0d450d199e764d017918de287b93599992ca44840d9b5d663ae3315e23854e2c
+    home: https://github.com/kr4t0n/narthex
+    keywords:
+    - prometheus
+    - exporter
+    - pcloud
+    maintainers:
+    - name: kr4t0n
+      url: https://github.com/kr4t0n
+    name: pcloud-exporter
+    sources:
+    - https://github.com/kr4t0n/narthex
+    type: application
+    urls:
+    - https://kr4t0n.github.io/narthex/helm/pcloud-exporter-0.1.2.tgz
+    version: 0.1.2
+  - apiVersion: v2
+    appVersion: 0.1.0
     created: "2026-11-30T10:45:59.655651122Z"
     description: Prometheus exporter for a pCloud account's storage quota and used
       space.
@@ -22,4 +43,4 @@ entries:
     urls:
     - https://kr4t0n.github.io/narthex/helm/pcloud-exporter-0.1.1.tgz
     version: 0.1.1
-generated: "2026-11-30T10:45:59.655110744Z"
+generated: "2026-12-03T05:55:33.430573575Z"
