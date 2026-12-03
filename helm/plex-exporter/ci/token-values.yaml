@@ -1,0 +1,5 @@
+# The chart keeps the token in a Secret of its own; Plex behind an ingress
+# with a certificate for its own name.
+plex:
+  url: https://plex.example.com
+  token: not-a-real-token

@@ -1,0 +1,22 @@
+apiVersion: v2
+name: plex-exporter
+description: Prometheus exporter for a Plex Media Server's version, playback sessions and library sizes.
+type: application
+
+# Bump on every chart change.
+version: 0.1.0
+
+# The image tag pulled by default (image.tag overrides it). It names the
+# exporter's release, so this chart version installs a fixed build.
+appVersion: "0.1.0"
+
+home: https://github.com/kr4t0n/narthex
+sources:
+  - https://github.com/kr4t0n/narthex
+keywords:
+  - prometheus
+  - exporter
+  - plex
+maintainers:
+  - name: kr4t0n
+    url: https://github.com/kr4t0n
