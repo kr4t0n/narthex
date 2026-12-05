@@ -10,8 +10,9 @@
 # environment. An image runs on the host's network with a read-only root
 # filesystem and no capabilities, as the Helm chart runs it. The fake server
 # answers with internal/plex/testdata/ only when the token arrives in the
-# X-Plex-Token header and in no URL, so a token sent any other way fails the
-# check. Working files go in a temporary directory that is removed on exit.
+# X-Plex-Token header and in no URL: it takes no query but timespan=6 on
+# /statistics/bandwidth, so a token sent any other way fails the check.
+# Working files go in a temporary directory that is removed on exit.
 set -euo pipefail
 
 if [ "$#" -eq 0 ] || { [ "$1" = --image ] && [ "$#" -ne 2 ]; }; then
@@ -49,12 +50,14 @@ answers = {
     "/library/sections/1/all": "section_1_all.json",
     "/library/sections/2/all": "section_2_all.json",
     "/library/sections/3/all": "section_3_all.json",
+    "/statistics/bandwidth": "statistics_bandwidth.json",
 }
+queries = {"/statistics/bandwidth": "timespan=6"}
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
-        if url.query or self.headers.get("X-Plex-Token") != token:
+        if url.query != queries.get(url.path, "") or self.headers.get("X-Plex-Token") != token:
             self.send_error(401)
             return
         name = answers.get(url.path)
@@ -119,7 +122,8 @@ for line in \
   'plex_sessions{kind="directplay",state="playing"} 2' \
   'plex_sessions{kind="transcode",state="buffering"} 1' \
   'plex_sessions_bandwidth_bytes_per_second{location="wan"} 1.375e+06' \
-  'plex_library_items{section="Movies",type="movie"} 1234'; do
+  'plex_library_items{section="Movies",type="movie"} 1234' \
+  'plex_sent_bytes_total{location="wan"} 0'; do
   if ! grep --quiet --line-regexp --fixed-strings -e "$line" "$tmp/metrics"; then
     echo "/metrics lacks the line: $line" >&2
     failed=1

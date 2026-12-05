@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,7 +38,8 @@ type answer struct {
 	header http.Header
 }
 
-// okAnswers is a server with three library sections and six sessions.
+// okAnswers is a server with three library sections, six sessions and the
+// bandwidth statistics of a few seconds.
 func okAnswers(t *testing.T) map[string]answer {
 	t.Helper()
 	return map[string]answer{
@@ -47,7 +49,20 @@ func okAnswers(t *testing.T) map[string]answer {
 		"/library/sections/1/all": {body: fixture(t, "section_1_all.json")},
 		"/library/sections/2/all": {body: fixture(t, "section_2_all.json")},
 		"/library/sections/3/all": {body: fixture(t, "section_3_all.json")},
+		"/statistics/bandwidth":   {body: fixture(t, "statistics_bandwidth.json")},
 	}
+}
+
+// bandwidthRows is what statistics_bandwidth.json holds, from 2026-01-01
+// 00:00:00 UTC.
+var bandwidthRows = []Bandwidth{
+	{At: 1767225600, Location: "wan", Bytes: 28},
+	{At: 1767225602, Location: "lan", Bytes: 397},
+	{At: 1767225610, Location: "wan", Bytes: 28},
+	{At: 1767225612, Location: "lan", Bytes: 397},
+	{At: 1767225615, Location: "wan", Bytes: 5636096},
+	{At: 1767225615, Location: "lan", Bytes: 38532},
+	{At: 1767225616, Location: "wan", Bytes: 2031616},
 }
 
 func newStub(t *testing.T, answers map[string]answer) *stub {
@@ -161,6 +176,54 @@ func TestSnapshotReadsTheServer(t *testing.T) {
 			t.Errorf("library %d = %+v, want %+v", i, got.Libraries[i], w)
 		}
 	}
+	if got.BandwidthErr != nil {
+		t.Errorf("BandwidthErr = %v", got.BandwidthErr)
+	}
+	if !slices.Equal(got.Bandwidth, bandwidthRows) {
+		t.Errorf("Bandwidth = %+v, want %+v", got.Bandwidth, bandwidthRows)
+	}
+}
+
+func TestBandwidthReadsTheLanFlag(t *testing.T) {
+	tests := []struct {
+		lan  string
+		want string
+	}{
+		{`"lan": true,`, "lan"},
+		{`"lan": false,`, "wan"},
+		{`"lan": 1,`, "lan"},
+		{`"lan": 0,`, "wan"},
+		{``, "unknown"},
+		{`"lan": null,`, "unknown"},
+		{`"lan": "yes",`, "unknown"},
+	}
+	for _, tt := range tests {
+		a := okAnswers(t)
+		a["/statistics/bandwidth"] = answer{body: []byte(`{"MediaContainer": {"size": 1, "StatisticsBandwidth": [
+			{"accountID": 1, "deviceID": 2, "timespan": 6, "at": 1767225600, ` + tt.lan + ` "bytes": 5}]}}`)}
+		s := newStub(t, a)
+		got, err := newTestClient(t, s.URL, time.Second).Snapshot(context.Background())
+		if err != nil || got.BandwidthErr != nil {
+			t.Fatalf("%s: Snapshot() = %v, BandwidthErr = %v", tt.lan, err, got.BandwidthErr)
+		}
+		want := []Bandwidth{{At: 1767225600, Location: tt.want, Bytes: 5}}
+		if !slices.Equal(got.Bandwidth, want) {
+			t.Errorf("%s: Bandwidth = %+v, want %+v", tt.lan, got.Bandwidth, want)
+		}
+	}
+}
+
+func TestBandwidthTakesAnAnswerWithNoRows(t *testing.T) {
+	a := okAnswers(t)
+	a["/statistics/bandwidth"] = answer{body: []byte(`{"MediaContainer": {"size": 0}}`)}
+	s := newStub(t, a)
+	got, err := newTestClient(t, s.URL, time.Second).Snapshot(context.Background())
+	if err != nil || got.BandwidthErr != nil {
+		t.Fatalf("Snapshot() = %v, BandwidthErr = %v", err, got.BandwidthErr)
+	}
+	if len(got.Bandwidth) != 0 {
+		t.Errorf("Bandwidth = %+v, want none", got.Bandwidth)
+	}
 }
 
 func TestKindOf(t *testing.T) {
@@ -204,8 +267,11 @@ func TestSnapshotSendsTheTokenOnlyInItsHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	requests := s.recorded()
-	if len(requests) != 6 {
-		t.Fatalf("one snapshot made %d requests, want 6: /, sessions, sections and one per section", len(requests))
+	if len(requests) != 7 {
+		t.Fatalf("one snapshot made %d requests, want 7: /, sessions, sections, one per section and bandwidth", len(requests))
+	}
+	if last := requests[len(requests)-1].URL.Path; last != "/statistics/bandwidth" {
+		t.Errorf("the last request was for %s, want /statistics/bandwidth", last)
 	}
 	for _, r := range requests {
 		if r.Method != http.MethodGet {
@@ -214,8 +280,12 @@ func TestSnapshotSendsTheTokenOnlyInItsHeader(t *testing.T) {
 		if got := r.Header.Get("X-Plex-Token"); got != testToken {
 			t.Errorf("%s: X-Plex-Token = %q, want the token", r.URL.Path, got)
 		}
-		if r.URL.RawQuery != "" {
-			t.Errorf("%s: query %q, want none", r.URL.Path, r.URL.RawQuery)
+		wantQuery := ""
+		if r.URL.Path == "/statistics/bandwidth" {
+			wantQuery = "timespan=6"
+		}
+		if r.URL.RawQuery != wantQuery {
+			t.Errorf("%s: query %q, want %q", r.URL.Path, r.URL.RawQuery, wantQuery)
 		}
 		if got := r.Header.Get("Accept"); got != "application/json" {
 			t.Errorf("%s: Accept = %q, want application/json", r.URL.Path, got)
@@ -317,6 +387,84 @@ func TestSnapshotFailures(t *testing.T) {
 				t.Errorf("error %q holds the token", err)
 			}
 		})
+	}
+}
+
+// bandwidthFailures are the bandwidth answers each of which fails only the
+// bandwidth statistics.
+func bandwidthFailures() []struct {
+	name string
+	a    answer
+} {
+	return []struct {
+		name string
+		a    answer
+	}{
+		{"no Plex Pass: 404", answer{status: http.StatusNotFound}},
+		{"refused with 401", answer{status: http.StatusUnauthorized, body: []byte("<html>401 Unauthorized</html>")}},
+		{"XML instead of JSON", answer{body: []byte(`<MediaContainer size="0"/>`)}},
+		{"truncated JSON", answer{body: []byte(`{"MediaContainer": {"size": 1, "StatisticsBandwidth": [`)}},
+		{"no MediaContainer", answer{body: []byte(`{}`)}},
+		{"a row without at", answer{body: []byte(`{"MediaContainer": {"StatisticsBandwidth": [{"lan": true, "bytes": 5}]}}`)}},
+		{"a row without bytes", answer{body: []byte(`{"MediaContainer": {"StatisticsBandwidth": [{"at": 1767225600, "lan": true}]}}`)}},
+		{"negative bytes", answer{body: []byte(`{"MediaContainer": {"StatisticsBandwidth": [{"at": 1767225600, "lan": true, "bytes": -5}]}}`)}},
+		{"answer over the size cap", answer{body: append([]byte(`{"MediaContainer": {"x": "`),
+			append([]byte(strings.Repeat("a", maxBodyBytes)), []byte(`"}}`)...)...)}},
+	}
+}
+
+func TestSnapshotKeepsTheRestWhenBandwidthFails(t *testing.T) {
+	for _, tt := range bandwidthFailures() {
+		t.Run(tt.name, func(t *testing.T) {
+			a := okAnswers(t)
+			a["/statistics/bandwidth"] = tt.a
+			s := newStub(t, a)
+			got, err := newTestClient(t, s.URL, time.Second).Snapshot(context.Background())
+			if err != nil {
+				t.Fatalf("Snapshot() = %v, want no error", err)
+			}
+			if got.Version == "" || len(got.Sessions) != 6 || len(got.Libraries) != 3 {
+				t.Errorf("Snapshot() = %+v, want the version, 6 sessions and 3 libraries", got)
+			}
+			if got.BandwidthErr == nil {
+				t.Fatal("BandwidthErr is nil")
+			}
+			msg := got.BandwidthErr.Error()
+			if !strings.Contains(msg, "GET /statistics/bandwidth") || strings.Contains(msg, "timespan") {
+				t.Errorf("BandwidthErr = %q, want one naming the path without its query", msg)
+			}
+			if strings.Contains(msg, testToken) {
+				t.Errorf("BandwidthErr %q holds the token", msg)
+			}
+		})
+	}
+}
+
+func TestSnapshotKeepsTheRestWhenBandwidthHangs(t *testing.T) {
+	release := make(chan struct{})
+	ok := newStub(t, okAnswers(t))
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/statistics/bandwidth" {
+			ok.serve(w, r)
+			return
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(s.Close)
+	t.Cleanup(func() { close(release) })
+
+	got, err := newTestClient(t, s.URL, 200*time.Millisecond).Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot() = %v, want no error", err)
+	}
+	if got.BandwidthErr == nil || len(got.Sessions) != 6 {
+		t.Errorf("BandwidthErr = %v with %d sessions, want a timeout and 6 sessions", got.BandwidthErr, len(got.Sessions))
+	}
+	if got.BandwidthErr != nil && strings.Contains(got.BandwidthErr.Error(), testToken) {
+		t.Errorf("BandwidthErr %q holds the token", got.BandwidthErr)
 	}
 }
 
