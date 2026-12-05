@@ -1,5 +1,6 @@
-// Package plex reads a Plex Media Server's version, playback sessions and
-// library sizes from its HTTP API and exposes them as Prometheus metrics.
+// Package plex reads a Plex Media Server's version, playback sessions, library
+// sizes and the bytes it sends from its HTTP API and exposes them as
+// Prometheus metrics.
 package plex
 
 import (
@@ -33,6 +34,18 @@ type Snapshot struct {
 	Version   string
 	Sessions  []Session
 	Libraries []Library
+	// Bandwidth is the server's bandwidth statistics, unless BandwidthErr
+	// says why they couldn't be read.
+	Bandwidth    []Bandwidth
+	BandwidthErr error
+}
+
+// Bandwidth is the bytes the server sent in one second to one account's
+// device, on the local network or remotely.
+type Bandwidth struct {
+	At       int64  // the second, in Unix time
+	Location string // lan, wan or unknown
+	Bytes    uint64
 }
 
 // Session is one playback session, reduced to what the metrics report.
@@ -122,14 +135,16 @@ func isHostname(s string) bool {
 }
 
 // Snapshot reads the server's version, its sessions, its library sections
-// and the size of each, and fails if any of those calls fails.
+// and the size of each, and fails if any of those calls fails. Last it reads
+// the bandwidth statistics, whose failure doesn't fail the snapshot but goes in
+// BandwidthErr: they need Plex Pass, and Plex's API spec doesn't define them.
 func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 	var root struct {
 		MediaContainer *struct {
 			Version string `json:"version"`
 		} `json:"MediaContainer"`
 	}
-	if _, err := c.get(ctx, "/", nil, &root); err != nil {
+	if _, err := c.get(ctx, "/", nil, nil, &root); err != nil {
 		return Snapshot{}, err
 	}
 	if root.MediaContainer == nil || root.MediaContainer.Version == "" {
@@ -144,7 +159,57 @@ func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return Snapshot{Version: root.MediaContainer.Version, Sessions: sessions, Libraries: libraries}, nil
+	s := Snapshot{Version: root.MediaContainer.Version, Sessions: sessions, Libraries: libraries}
+	s.Bandwidth, s.BandwidthErr = c.bandwidth(ctx)
+	return s, nil
+}
+
+// bandwidth reads the bytes the server sent in each second of the last couple
+// of minutes, the dashboard's real-time bandwidth graph. Each row is one
+// second, account, device and network; the account and device are not
+// decoded, so no viewer or player is kept.
+func (c *Client) bandwidth(ctx context.Context) ([]Bandwidth, error) {
+	const path = "/statistics/bandwidth"
+	var a struct {
+		MediaContainer *struct {
+			StatisticsBandwidth []struct {
+				At    *int64          `json:"at"`
+				LAN   json.RawMessage `json:"lan"`
+				Bytes *int64          `json:"bytes"`
+			} `json:"StatisticsBandwidth"`
+		} `json:"MediaContainer"`
+	}
+	// timespan 6 asks for one row per second, rather than per hour, day, week
+	// or month.
+	if _, err := c.get(ctx, path, url.Values{"timespan": {"6"}}, nil, &a); err != nil {
+		return nil, err
+	}
+	if a.MediaContainer == nil {
+		return nil, fmt.Errorf("GET %s answer lacks MediaContainer", path)
+	}
+	rows := make([]Bandwidth, 0, len(a.MediaContainer.StatisticsBandwidth))
+	for _, r := range a.MediaContainer.StatisticsBandwidth {
+		if r.At == nil || r.Bytes == nil {
+			return nil, fmt.Errorf("GET %s answer has a row without at or bytes", path)
+		}
+		if *r.Bytes < 0 {
+			return nil, fmt.Errorf("GET %s answer has negative bytes", path)
+		}
+		rows = append(rows, Bandwidth{At: *r.At, Location: lanLocation(r.LAN), Bytes: uint64(*r.Bytes)})
+	}
+	return rows, nil
+}
+
+// lanLocation reads a bandwidth row's lan flag, which Plex answers as true or
+// false; 1 and 0 are taken too, since its filter of the same name takes them.
+func lanLocation(raw json.RawMessage) string {
+	switch string(raw) {
+	case "true", "1":
+		return "lan"
+	case "false", "0":
+		return "wan"
+	}
+	return "unknown"
 }
 
 func (c *Client) sessions(ctx context.Context) ([]Session, error) {
@@ -164,7 +229,7 @@ func (c *Client) sessions(ctx context.Context) ([]Session, error) {
 			} `json:"Metadata"`
 		} `json:"MediaContainer"`
 	}
-	if _, err := c.get(ctx, "/status/sessions", nil, &a); err != nil {
+	if _, err := c.get(ctx, "/status/sessions", nil, nil, &a); err != nil {
 		return nil, err
 	}
 	if a.MediaContainer == nil {
@@ -247,7 +312,7 @@ func (c *Client) libraries(ctx context.Context) ([]Library, error) {
 			} `json:"Directory"`
 		} `json:"MediaContainer"`
 	}
-	if _, err := c.get(ctx, "/library/sections/all", nil, &a); err != nil {
+	if _, err := c.get(ctx, "/library/sections/all", nil, nil, &a); err != nil {
 		return nil, err
 	}
 	if a.MediaContainer == nil {
@@ -278,7 +343,7 @@ func (c *Client) items(ctx context.Context, key string) (int64, error) {
 			Offset    *int64 `json:"offset"`
 		} `json:"MediaContainer"`
 	}
-	h, err := c.get(ctx, path, map[string]string{
+	h, err := c.get(ctx, path, nil, map[string]string{
 		"X-Plex-Container-Start": "0",
 		"X-Plex-Container-Size":  "0",
 	}, &a)
@@ -309,14 +374,16 @@ func (c *Client) items(ctx context.Context, key string) (int64, error) {
 	return n, nil
 }
 
-// get calls path and decodes its JSON answer into v. The token goes only in
-// the X-Plex-Token header, so it never sits in a URL that an error message, a
-// proxy or an access log could print.
-func (c *Client) get(ctx context.Context, path string, headers map[string]string, v any) (http.Header, error) {
+// get calls path with query and decodes its JSON answer into v. The token goes
+// only in the X-Plex-Token header, so it never sits in a URL that an error
+// message, a proxy or an access log could print. Errors name path without the
+// query.
+func (c *Client) get(ctx context.Context, path string, query url.Values, headers map[string]string, v any) (http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
 		return nil, err
 	}
+	req.URL.RawQuery = query.Encode()
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Plex-Token", c.token)
 	req.Header.Set("X-Plex-Client-Identifier", clientIdentifier)

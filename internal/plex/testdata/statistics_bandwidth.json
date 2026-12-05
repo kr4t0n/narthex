@@ -1,0 +1,108 @@
+{
+  "MediaContainer": {
+    "size": 7,
+    "Device": [
+      {
+        "id": 2,
+        "name": "",
+        "platform": "",
+        "clientIdentifier": "",
+        "createdAt": 1767139200
+      },
+      {
+        "id": 3,
+        "name": "living-room",
+        "platform": "Roku",
+        "clientIdentifier": "device-three-identifier",
+        "createdAt": 1767222000
+      },
+      {
+        "id": 4,
+        "name": "phone-of-viewer-two",
+        "platform": "iOS",
+        "clientIdentifier": "device-four-identifier",
+        "createdAt": 1767225000
+      }
+    ],
+    "Account": [
+      {
+        "id": 1,
+        "key": "/accounts/1",
+        "name": "viewer-one",
+        "defaultAudioLanguage": "en",
+        "autoSelectAudio": true,
+        "defaultSubtitleLanguage": "en",
+        "subtitleMode": 0,
+        "thumb": "https://plex.example.com/users/viewer-one/avatar"
+      },
+      {
+        "id": 2,
+        "key": "/accounts/2",
+        "name": "viewer-two",
+        "defaultAudioLanguage": "en",
+        "autoSelectAudio": true,
+        "defaultSubtitleLanguage": "en",
+        "subtitleMode": 0,
+        "thumb": "https://plex.example.com/users/viewer-two/avatar"
+      }
+    ],
+    "StatisticsBandwidth": [
+      {
+        "accountID": 1,
+        "deviceID": 2,
+        "timespan": 6,
+        "at": 1767225600,
+        "lan": false,
+        "bytes": 28
+      },
+      {
+        "accountID": 1,
+        "deviceID": 3,
+        "timespan": 6,
+        "at": 1767225602,
+        "lan": true,
+        "bytes": 397
+      },
+      {
+        "accountID": 1,
+        "deviceID": 2,
+        "timespan": 6,
+        "at": 1767225610,
+        "lan": false,
+        "bytes": 28
+      },
+      {
+        "accountID": 1,
+        "deviceID": 3,
+        "timespan": 6,
+        "at": 1767225612,
+        "lan": true,
+        "bytes": 397
+      },
+      {
+        "accountID": 2,
+        "deviceID": 4,
+        "timespan": 6,
+        "at": 1767225615,
+        "lan": false,
+        "bytes": 5636096
+      },
+      {
+        "accountID": 1,
+        "deviceID": 3,
+        "timespan": 6,
+        "at": 1767225615,
+        "lan": true,
+        "bytes": 38532
+      },
+      {
+        "accountID": 2,
+        "deviceID": 4,
+        "timespan": 6,
+        "at": 1767225616,
+        "lan": false,
+        "bytes": 2031616
+      }
+    ]
+  }
+}

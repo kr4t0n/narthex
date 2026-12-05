@@ -137,10 +137,12 @@ func TestRunServesPlexMetrics(t *testing.T) {
 		"/library/sections/1/all": "section_1_all.json",
 		"/library/sections/2/all": "section_2_all.json",
 		"/library/sections/3/all": "section_3_all.json",
+		"/statistics/bandwidth":   "statistics_bandwidth.json",
 	}
+	queries := map[string]string{"/statistics/bandwidth": "timespan=6"}
 	plex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, ok := answers[r.URL.Path]
-		if !ok || r.Header.Get("X-Plex-Token") != testToken {
+		if !ok || r.URL.RawQuery != queries[r.URL.Path] || r.Header.Get("X-Plex-Token") != testToken {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -178,15 +180,17 @@ func TestRunServesPlexMetrics(t *testing.T) {
 		`plex_sessions{kind="directplay",state="playing"} 2` + "\n",
 		`plex_sessions_bandwidth_bytes_per_second{location="wan"} 1.375e+06` + "\n",
 		`plex_library_items{section="Movies",type="movie"} 1234` + "\n",
+		`plex_sent_bytes_total{location="wan"} 0` + "\n",
 		"plex_scrape_duration_seconds ",
 	} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("/metrics lacks %q", want)
 		}
 	}
-	// The fixtures name an account, a server, viewers, titles and players;
-	// none of it may reach /metrics.
-	for _, leak := range []string{testToken, "owner@example.com", "eng-1", "viewer-one", "Example Movie", "192.0.2.10", "living-room", "session-one"} {
+	// The fixtures name an account, a server, viewers, titles, players and
+	// devices; none of it may reach /metrics.
+	for _, leak := range []string{testToken, "owner@example.com", "eng-1", "viewer-one", "viewer-two", "Example Movie",
+		"192.0.2.10", "living-room", "phone-of-viewer-two", "device-four-identifier", "session-one"} {
 		if strings.Contains(string(body), leak) {
 			t.Errorf("/metrics holds %q", leak)
 		}

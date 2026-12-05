@@ -3,8 +3,10 @@ package plex
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +52,24 @@ plex_sessions_bandwidth_bytes_per_second{location="wan"} 1.375e+06
 # HELP plex_up Whether the last refresh from Plex Media Server succeeded.
 # TYPE plex_up gauge
 plex_up 1
+` + sentHeader + `
+plex_sent_bytes_total{location="lan"} 0
+plex_sent_bytes_total{location="unknown"} 0
+plex_sent_bytes_total{location="wan"} 0
 `
+
+const sentHeader = `
+# HELP plex_sent_bytes_total Bytes Plex Media Server sent over the local network or remotely, from its bandwidth statistics.
+# TYPE plex_sent_bytes_total counter`
+
+// sentMetrics is plex_sent_bytes_total with these values.
+func sentMetrics(lan, wan, unknown uint64) string {
+	return fmt.Sprintf(sentHeader+`
+plex_sent_bytes_total{location="lan"} %d
+plex_sent_bytes_total{location="unknown"} %d
+plex_sent_bytes_total{location="wan"} %d
+`, lan, unknown, wan)
+}
 
 const downMetric = `
 # HELP plex_up Whether the last refresh from Plex Media Server succeeded.
@@ -59,7 +78,7 @@ plex_up 0
 `
 
 var plexNames = []string{"plex_up", "plex_server_info", "plex_sessions",
-	"plex_sessions_bandwidth_bytes_per_second", "plex_library_items"}
+	"plex_sessions_bandwidth_bytes_per_second", "plex_library_items", "plex_sent_bytes_total"}
 
 // testCollector returns a collector on plexURL whose clock stands still until
 // the test moves *now.
@@ -267,5 +286,196 @@ func TestFailureLogNamesTheCauseAndNeverTheToken(t *testing.T) {
 	}
 	if strings.Contains(out, testToken) {
 		t.Errorf("log holds the token:\n%s", out)
+	}
+}
+
+// bandwidthCalls counts the requests s got for the bandwidth statistics.
+func bandwidthCalls(s *stub) int {
+	n := 0
+	for _, r := range s.recorded() {
+		if r.URL.Path == "/statistics/bandwidth" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestCollectorCountsEachSecondOnce(t *testing.T) {
+	s := newStub(t, okAnswers(t))
+	c, now := testCollector(t, s.URL, io.Discard)
+	start := *now
+	steps := []struct {
+		at    time.Duration
+		later bool // whether Plex answers statistics_bandwidth_later.json
+		want  string
+		calls int
+	}{
+		// The first answer only sets the mark.
+		{at: 0, want: sentMetrics(0, 0, 0), calls: 1},
+		// A minute later: the seconds after the mark, except the newest, which
+		// is held back.
+		{at: 60 * time.Second, later: true, want: sentMetrics(397+65536, 1048576+28, 0), calls: 2},
+		// A scrape that shares that refresh adds nothing.
+		{at: 90 * time.Second, later: true, want: sentMetrics(397+65536, 1048576+28, 0), calls: 2},
+		// The held-back second is still the newest with the same bytes.
+		{at: 120 * time.Second, later: true, want: sentMetrics(397+65536, 1048576+28+524288, 0), calls: 3},
+		// Nothing newer: nothing added, however often Plex is asked.
+		{at: 180 * time.Second, later: true, want: sentMetrics(397+65536, 1048576+28+524288, 0), calls: 4},
+		{at: 240 * time.Second, later: true, want: sentMetrics(397+65536, 1048576+28+524288, 0), calls: 5},
+	}
+	for _, st := range steps {
+		if st.later {
+			s.set("/statistics/bandwidth", answer{body: fixture(t, "statistics_bandwidth_later.json")})
+		}
+		*now = start.Add(st.at)
+		if err := testutil.CollectAndCompare(c, strings.NewReader(st.want), "plex_sent_bytes_total"); err != nil {
+			t.Errorf("scrape at %s: %v", st.at, err)
+		}
+		if n := bandwidthCalls(s); n != st.calls {
+			t.Errorf("scrape at %s: %d bandwidth requests so far, want %d", st.at, n, st.calls)
+		}
+	}
+}
+
+func TestSentTally(t *testing.T) {
+	row := func(at int64, location string, bytes uint64) Bandwidth {
+		return Bandwidth{At: at, Location: location, Bytes: bytes}
+	}
+	tests := []struct {
+		name    string
+		answers [][]Bandwidth
+		want    [3]uint64 // lan, wan, unknown
+	}{
+		{name: "the first answer is not counted",
+			answers: [][]Bandwidth{{row(10, "lan", 5), row(11, "wan", 7)}}},
+		{name: "answers with nothing newer add nothing",
+			answers: [][]Bandwidth{
+				{row(10, "lan", 5), row(11, "wan", 7)},
+				{row(10, "lan", 5), row(11, "wan", 7)},
+				{row(10, "lan", 5), row(11, "wan", 7)},
+				{row(11, "wan", 7)},
+			}},
+		{name: "the newest second waits for a newer one, and counts at its later bytes",
+			answers: [][]Bandwidth{
+				{row(10, "lan", 5)},
+				{row(10, "lan", 5), row(11, "wan", 100), row(12, "lan", 5)},
+				{row(11, "wan", 100), row(12, "lan", 50), row(13, "unknown", 1)},
+			},
+			want: [3]uint64{50, 100, 0}},
+		{name: "the newest second counts once unchanged on the next answer",
+			answers: [][]Bandwidth{
+				{row(10, "lan", 5)},
+				{row(10, "lan", 5), row(11, "wan", 7)},
+				{row(10, "lan", 5), row(11, "wan", 7)},
+				{row(10, "lan", 5), row(11, "wan", 7)},
+			},
+			want: [3]uint64{0, 7, 0}},
+		{name: "a held second that grows waits until it stops",
+			answers: [][]Bandwidth{
+				{row(10, "lan", 5)},
+				{row(11, "wan", 7)},
+				{row(11, "wan", 9)},
+				{row(11, "wan", 9)},
+				{row(11, "wan", 9)},
+			},
+			want: [3]uint64{0, 9, 0}},
+		{name: "a held second's bytes are compared by location",
+			answers: [][]Bandwidth{
+				{row(10, "lan", 5)},
+				{row(11, "wan", 7), row(11, "lan", 3)},
+				{row(11, "wan", 3), row(11, "lan", 7)},
+				{row(11, "wan", 3), row(11, "lan", 7)},
+			},
+			want: [3]uint64{7, 3, 0}},
+		{name: "after an empty first answer every row is new",
+			answers: [][]Bandwidth{
+				{},
+				{row(5, "lan", 3), row(6, "wan", 4)},
+				{row(5, "lan", 3), row(6, "wan", 4)},
+			},
+			want: [3]uint64{3, 4, 0}},
+		{name: "rows at or before the mark are never counted again",
+			answers: [][]Bandwidth{
+				{row(100, "wan", 1)},
+				{row(100, "wan", 1), row(101, "wan", 1), row(102, "wan", 1)},
+				{row(90, "wan", 1000), row(101, "wan", 1), row(102, "wan", 1), row(103, "wan", 1)},
+			},
+			want: [3]uint64{0, 2, 0}},
+		{name: "an answer with no rows changes nothing",
+			answers: [][]Bandwidth{
+				{row(10, "lan", 1)},
+				{row(11, "wan", 5), row(12, "wan", 5)},
+				{},
+				{row(11, "wan", 5), row(12, "wan", 5)},
+			},
+			want: [3]uint64{0, 10, 0}},
+		{name: "rows come in any order",
+			answers: [][]Bandwidth{
+				{row(10, "lan", 1)},
+				{row(13, "wan", 9), row(11, "lan", 2), row(12, "unknown", 4)},
+			},
+			want: [3]uint64{2, 0, 4}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var tally sentTally
+			for _, a := range tt.answers {
+				tally.add(a)
+			}
+			if tally.total != tt.want {
+				t.Errorf("totals (lan, wan, unknown) = %v, want %v", tally.total, tt.want)
+			}
+		})
+	}
+}
+
+func TestCollectorReportsTheRestWhenBandwidthFails(t *testing.T) {
+	for _, tt := range bandwidthFailures() {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			a := okAnswers(t)
+			a["/statistics/bandwidth"] = tt.a
+			s := newStub(t, a)
+			c, now := testCollector(t, s.URL, &logs)
+
+			for _, at := range []time.Duration{0, 30 * time.Second} {
+				*now = now.Add(at)
+				// Every other metric is as when the call works.
+				if err := testutil.CollectAndCompare(c, strings.NewReader(plexMetrics), plexNames[:5]...); err != nil {
+					t.Error(err)
+				}
+				if n := testutil.CollectAndCount(c, "plex_sent_bytes_total"); n != 0 {
+					t.Errorf("plex_sent_bytes_total reported %d times, want 0", n)
+				}
+			}
+			out := logs.String()
+			if strings.Count(out, "plex bandwidth statistics failed") != 1 || !strings.Contains(out, "GET /statistics/bandwidth") {
+				t.Errorf("want one log line naming the failed call, got:\n%s", out)
+			}
+			if strings.Contains(out, "plex refresh failed") || strings.Contains(out, testToken) {
+				t.Errorf("log reports a failed refresh or holds the token:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestCollectorKeepsBytesSentAcrossABandwidthFailure(t *testing.T) {
+	s := newStub(t, okAnswers(t))
+	c, now := testCollector(t, s.URL, io.Discard)
+	start := *now
+
+	if err := testutil.CollectAndCompare(c, strings.NewReader(sentMetrics(0, 0, 0)), "plex_sent_bytes_total"); err != nil {
+		t.Error(err)
+	}
+	s.set("/statistics/bandwidth", answer{status: http.StatusNotFound})
+	*now = start.Add(time.Minute)
+	if n := testutil.CollectAndCount(c, "plex_sent_bytes_total"); n != 0 {
+		t.Errorf("plex_sent_bytes_total reported %d times while its call fails, want 0", n)
+	}
+	s.set("/statistics/bandwidth", answer{body: fixture(t, "statistics_bandwidth_later.json")})
+	*now = start.Add(2 * time.Minute)
+	want := sentMetrics(397+65536, 1048576+28, 0)
+	if err := testutil.CollectAndCompare(c, strings.NewReader(want), "plex_sent_bytes_total"); err != nil {
+		t.Errorf("after the failure: %v", err)
 	}
 }
