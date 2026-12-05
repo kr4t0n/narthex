@@ -1,6 +1,7 @@
 // Command plex-exporter serves a Plex Media Server's version, playback
-// sessions and library sizes as Prometheus metrics. It is configured only
-// through environment variables; see README.md beside this file.
+// sessions, library sizes and the bytes it sends as Prometheus metrics. It is
+// configured only through environment variables; see README.md beside this
+// file.
 package main
 
 import (

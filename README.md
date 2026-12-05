@@ -7,7 +7,7 @@ Prometheus exporters for services that have no exporter of their own. Each expor
 | Exporter | Measures | Default port | Docs |
 |---|---|---|---|
 | `pcloud-exporter` | A pCloud account's storage quota and used space | 10064 | [exporter](cmd/pcloud-exporter/README.md), [chart](helm/pcloud-exporter/README.md) |
-| `plex-exporter` | A Plex Media Server's version, playback sessions and library sizes | 10065 | [exporter](cmd/plex-exporter/README.md), [chart](helm/plex-exporter/README.md) |
+| `plex-exporter` | A Plex Media Server's version, playback sessions, library sizes and the bytes it sends | 10065 | [exporter](cmd/plex-exporter/README.md), [chart](helm/plex-exporter/README.md), [as a sidecar in the plex chart](https://github.com/kr4t0n/helm-charts/blob/main/charts/plex/README.md#metrics) |
 
 Every exporter has a default port of its own, so several can run side by side on one host. Each exporter's README lists its metrics and environment variables, and `<name>.env.example` holds them with placeholder values. Copy it to `<name>.env`, which git ignores: one file per exporter, so a Secret or a container made from it holds no other exporter's token.
 
@@ -78,7 +78,7 @@ AGENTS.md describes how the pieces fit, the conventions, and the steps for addin
 
 ## Deployment
 
-Each exporter runs as a container, or in Kubernetes from its Helm chart. plex-exporter can also run as a sidecar in Plex's own pod, as its README describes. Released images are on Docker Hub as `kr4t0n/<name>`, tagged with the version. Released charts are in the Helm repository `https://kr4t0n.github.io/narthex/helm`:
+Each exporter runs as a container, or in Kubernetes from its Helm chart. plex-exporter can also run as a sidecar in Plex's own pod, as its README describes; the [plex chart](https://github.com/kr4t0n/helm-charts/blob/main/charts/plex/README.md#metrics) adds one with `metrics.enabled: true`. Released images are on Docker Hub as `kr4t0n/<name>`, tagged with the version. Released charts are in the Helm repository `https://kr4t0n.github.io/narthex/helm`:
 
 ```sh
 helm repo add narthex https://kr4t0n.github.io/narthex/helm
