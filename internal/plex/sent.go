@@ -14,8 +14,10 @@ import "math"
 //     back until an answer has a newer one, or until the next answer still has
 //     it as the newest with the same bytes.
 //
-// Rows that leave Plex's window before an answer shows them are never counted,
-// so long gaps between answers undercount; nothing is ever counted twice.
+// Nothing is ever counted twice, but two kinds of bytes are never counted:
+// rows that leave Plex's window before an answer shows them, so long gaps
+// between answers undercount; and bytes Plex adds to a second after a newer
+// second has appeared, since this assumes Plex adds only to its newest second.
 type sentTally struct {
 	started bool
 	mark    int64     // every second up to and including mark is counted or skipped

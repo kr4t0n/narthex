@@ -36,6 +36,7 @@ Plex answers one row per second (and account, device and network) for about the 
 
 - **A restart starts the counter from 0.** `rate()` and `increase()` read that as a counter reset.
 - **Gaps lose bytes.** When successful refreshes are more than about two minutes apart, the seconds between them have left Plex's answer and are never counted. Keep `PLEX_REFRESH_INTERVAL` and the scrape interval at 60 s or less.
+- **Late bytes are lost.** The counter assumes Plex adds bytes only to its newest second. Bytes Plex adds to a second after a newer second has appeared are never counted.
 - **Its failure is separate.** When the bandwidth call fails, as it may on a server without Plex Pass, `/metrics` leaves `plex_sent_bytes_total` out, `plex_up` stays 1 with the other metrics, and the log gets one `plex bandwidth statistics failed` line per refresh. The totals carry on when the call answers again.
 
 Bytes per second by location: `sum by (location) (rate(plex_sent_bytes_total[5m]))`.
