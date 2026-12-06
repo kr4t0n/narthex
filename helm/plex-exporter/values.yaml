@@ -22,7 +22,11 @@ plex:
   tlsServerName: ""
   # A result serves every scrape for nine tenths of this, so Plex is
   # called about once per interval. A positive Go duration with a unit;
-  # match it to the scrape interval.
+  # match it to the scrape interval, and keep both at 60s or less. Plex's
+  # bandwidth statistics hold about the last two minutes, so when
+  # successful refreshes are more than about two minutes apart,
+  # plex_sent_bytes_total never counts the seconds that dropped out in
+  # between.
   refreshInterval: 60s
   # The server's X-Plex-Token. Set either token, which the chart keeps in a
   # Secret of its own, or existingSecret, a Secret you manage that holds
@@ -45,8 +49,9 @@ serviceMonitor:
   # `release: kube-prometheus-stack`.
   labels: {}
 
-# Measured on a local build: at most about 15 MiB resident over 500 scrapes
-# that each refreshed from a fake Plex, six requests apiece.
+# Measured on a local build with the image's build flags: at most about
+# 15.4 MiB resident over 500 scrapes that each refreshed from a fake Plex,
+# seven requests apiece.
 resources:
   requests:
     cpu: 5m
