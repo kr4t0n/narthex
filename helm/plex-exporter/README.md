@@ -37,7 +37,7 @@ To be scraped through the Prometheus Operator, set `serviceMonitor.enabled=true`
 |---|---|---|
 | `plex.url` | `""` | The server, as `https://<host>[:<port>]`; required |
 | `plex.tlsServerName` | `""` | The name Plex's certificate is checked against, when `url`'s host isn't on it |
-| `plex.refreshInterval` | `60s` | A refresh serves scrapes for nine tenths of this, as a positive Go duration; match it to the scrape interval |
+| `plex.refreshInterval` | `60s` | A refresh serves scrapes for nine tenths of this, as a positive Go duration; match it to the scrape interval, at most 60 s for `plex_sent_bytes_total` |
 | `plex.token` | `""` | The token, kept in a Secret the chart creates |
 | `plex.existingSecret` | `""` | A Secret of your own holding the token; set this or `token` |
 | `plex.existingSecretKey` | `PLEX_TOKEN` | The key holding the token in `existingSecret` |
