@@ -15,7 +15,7 @@ Every exporter has a default port of its own, so several can run side by side on
 
 ### Prerequisites
 
-- Go 1.27.4, the version `go.mod` names.
+- Go 1.27.5, the version `go.mod` names.
 - [pre-commit](https://pre-commit.com) and [gitleaks](https://github.com/gitleaks/gitleaks), for the commit hooks.
 - Helm 3, to check the charts.
 - Docker, optional, to build and check the images.
